@@ -85,7 +85,7 @@ other secrets in URLs are left out of the names, the page and the log.
 | `--prefix` | `source` | Start of each stream's name |
 | `--width`, `--height` | `640`, `480` | Size of the streamed picture |
 | `-q`, `--quality` | `50` | JPEG quality, 1-100 |
-| `--fps` | `30` | Frames per second sent to viewers |
+| `--fps` | `30` | Most frames per second sent to viewers |
 | `--mode` | `always` | `always`, `fast-on-demand` or `full-on-demand` (see [on-demand capture](#on-demand-capture)) |
 | `--grace` | `5` | Seconds without viewers before `full-on-demand` closes a source |
 | `--loop` | off | Restart video files when they end |
@@ -155,7 +155,7 @@ with camera, Server("localhost", 8080) as server:
 |---|---|---|---|
 | `always` (default) | open and read | immediate | the camera is dedicated to streaming, or you need the lowest latency |
 | `fast-on-demand` | open, not read | immediate | you want no CPU use while idle but an instant picture |
-| `full-on-demand` | closed after `grace` seconds | after the source reopens (a placeholder shows meanwhile) | you want to free the camera or save power between viewers |
+| `full-on-demand` | closed after `grace` seconds | after the source reopens (the last frame shows meanwhile) | you want to free the camera or save power between viewers |
 
 With nobody watching, both on-demand modes use no CPU at all (the capture thread sleeps until a viewer arrives).
 
@@ -172,8 +172,12 @@ and `ManagedStream`. Each one runs in CI against a simulated camera.
 - `Stream.set_frame()` is safe to call from any thread and returns immediately; it never waits for viewers. Pass a
   new array each time rather than changing one in place, because the array is used without a copy.
 - Each new frame is resized and JPEG-encoded once, on a small pool of encoder threads (up to 4), and the same bytes
-  go to every viewer of that stream. Viewers receive frames at the stream's `fps`; a slow viewer skips frames
-  instead of falling behind, and one that stops reading for `write_timeout` seconds is disconnected.
+  go to every viewer of that stream.
+- Each new frame is sent as soon as it arrives, at most `fps` times a second, so a camera that runs slower than
+  `fps` (as many do in dim light) plays evenly at its own pace. Without new frames, the latest one is sent again
+  once a second, which keeps still images and idle connections alive.
+- A slow viewer skips frames instead of falling behind, and one that stops reading for `write_timeout` seconds is
+  disconnected.
 - Until the first frame arrives, viewers get a black placeholder at the stream's size.
 - Streams can be added and removed while the server runs, and one stream can be served by several servers.
 
@@ -204,7 +208,7 @@ reverse proxy such as Caddy or nginx that handles HTTPS and logins, and keep mjp
 - `name`: becomes the URL path; lower-cased, spaces become `_`, and it must then be 1-64 characters of `a-z`,
   `0-9`, `_` or `-`.
 - `size`: `(width, height)` of the streamed picture, or `None` to keep each frame's own size.
-- `quality`: JPEG quality, 1-100. `fps`: frames per second sent to viewers (above 0).
+- `quality`: JPEG quality, 1-100. `fps`: most frames per second sent to viewers (above 0).
 - `size`, `quality` and `fps` can be changed at any time.
 - `set_frame(frame)`: make `frame` (a `uint8` numpy image) the latest frame.
 - `latest_frame()`: the latest frame (or the placeholder). `latest_jpeg()`: the latest frame as JPEG bytes.

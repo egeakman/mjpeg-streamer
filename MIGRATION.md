@@ -50,8 +50,9 @@ Most programs need no changes. These are the ones you might notice:
   `ValueError` right away. `set_frame()` needs a non-empty `uint8` numpy image.
 - **`get_bandwidth()` measures what is sent:** bytes per second over the last second, summed over all viewers of the
   stream. In `2024.2.8` it returned the total size of the last 30 encoded frames, which was not a rate.
-- **Viewers get frames at the stream's `fps`**, each new frame encoded once for all of them. Before the first frame
-  they see a black picture at the stream's size (320x240 when no size is set).
+- **Each new frame is sent as it arrives, at most `fps` times a second**, encoded once for all viewers. An unchanged
+  frame is sent again once a second instead of `fps` times a second, so a still image uses far less bandwidth. Before
+  the first frame viewers see a black picture at the stream's size (320x240 when no size is set).
 - **netifaces is gone.** Listening on `0.0.0.0` binds every interface directly, and the index page uses relative
   links, so it works from any address.
 - **Limits and checks:** more than 256 viewers in total, or 64 on one stream, get HTTP 503; a viewer that stops

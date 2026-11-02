@@ -113,9 +113,7 @@ def test_full_on_demand_opens_with_viewers_and_closes_after_grace(fake_cv2):
         assert wait_for(lambda: len(opened) == 1 and opened[0].reads > 5)
         stream._viewers_changed(0)
         assert wait_for(lambda: opened[0].released), "closed after the grace period"
-        assert wait_for(lambda: stream._frame is None), (
-            "a closed source's last frame is not shown as live"
-        )
+        assert stream._frame is not None, "viewers keep seeing the last frame"
         stream._viewers_changed(1)
         assert wait_for(lambda: len(opened) == 2 and opened[1].reads > 5), (
             "reopened when a viewer returns"
@@ -148,13 +146,14 @@ def test_lost_live_source_reconnects(fake_cv2):
         assert opened[0].released
 
 
-def test_a_source_that_cannot_reopen_stops_showing_its_last_frame(fake_cv2):
-    _, behaviour = fake_cv2
+def test_a_source_that_cannot_reopen_keeps_its_last_frame(fake_cv2):
+    opened, behaviour = fake_cv2
     behaviour["fail_after"] = 5
     with ManagedStream("cam", 0) as stream:
         assert wait_for(lambda: stream._frame is not None)
         behaviour["open_ok"] = False  # unplugged: reopening fails
-        assert wait_for(lambda: stream._frame is None)
+        assert wait_for(lambda: len(opened) >= 2), "a reopen was attempted"
+        assert stream._frame is not None, "viewers keep seeing the last frame"
 
 
 def test_unopenable_source_retries_with_back_off(fake_cv2, caplog):

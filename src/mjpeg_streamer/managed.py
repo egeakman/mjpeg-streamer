@@ -223,7 +223,6 @@ class ManagedStream(Stream):
             if release:
                 capture.release()
                 capture = None
-                self._clear_frame()  # a viewer arriving hours later must not see the old image as live
                 log.info(
                     "Stream %r: no viewers for %s s; source closed",
                     self.name,
@@ -259,10 +258,6 @@ class ManagedStream(Stream):
                     capture = self._open()
                     if capture is None:
                         failures += 1
-                        if (
-                            failures == 1
-                        ):  # the source is gone, not just hiccuping: stop showing its last frame
-                            self._clear_frame()
                         log.log(
                             logging.WARNING if failures == 1 else logging.DEBUG,
                             "Stream %r: cannot open %r; retrying in %.1f s",

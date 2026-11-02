@@ -52,6 +52,9 @@ See [MIGRATION.md](MIGRATION.md) for upgrading.
 
 - Each frame is encoded once and shared by all viewers instead of once per viewer (#12, #13).
 - Viewers receive the stream's full frame rate; before, each viewer drifted below it.
+- No stutter from cameras slower than the stream's fps (common in dim light): each frame is sent as it arrives, at
+  most `fps` times a second, instead of on a fixed clock that held some frames for two ticks. An unchanged frame is
+  re-sent once a second instead of `fps` times. Latency at 640x480 dropped from about 12-16 ms to 8-10 ms.
 - Capture happens on its own thread, apart from the server (#17).
 - The index page links work from any address (relative links; thanks to the author of #30).
 - Disconnecting viewers no longer log errors.

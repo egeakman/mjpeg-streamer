@@ -1,6 +1,7 @@
 """Phase 2 behavior of the streaming core. These are not contract tests: 2024.2.8 does not do these things."""
 
 import asyncio
+import itertools
 import logging
 import subprocess
 import sys
@@ -175,16 +176,19 @@ def _paced_producer(stream: Stream, gaps: list[float], stop: threading.Event) ->
 
 
 @pytest.mark.parametrize(
-    ("label", "gaps"),
+    ("label", "gaps", "low", "high"),
     [
-        ("30 fps camera", [1 / 30]),
-        ("irregular 12/55 ms", [0.012, 0.055]),
-        ("slow 20 fps camera", [1 / 20]),
+        (
+            "30 fps camera",
+            [1 / 30],
+            47,
+            53,
+        ),  # faster than fps 25: capped at 25 per second
+        ("irregular 12/55 ms", [0.012, 0.055], 45, 53),  # about 30 per second, capped
+        ("slow 20 fps camera", [1 / 20], 37, 43),  # every frame once, none repeated
     ],
 )
-def test_delivery_rate_is_the_stream_fps_whatever_the_producer(
-    serve, viewer, label, gaps
-):
+def test_delivery_follows_the_producer_up_to_fps(serve, viewer, label, gaps, low, high):
     stream = Stream("cam", fps=25)
     stop = threading.Event()
     _paced_producer(stream, gaps, stop)
@@ -192,22 +196,59 @@ def test_delivery_rate_is_the_stream_fps_whatever_the_producer(
         parts = count_parts(viewer(serve(stream), "/cam"), 2.0)
     finally:
         stop.set()
-    assert 47 <= parts <= 53, f"{label}: {parts} parts in 2 s at fps 25"
+    assert low <= parts <= high, f"{label}: {parts} parts in 2 s at fps 25"
+
+
+def test_slow_camera_frames_are_evenly_spaced(serve, viewer):
+    """A camera slower than fps (24 frames a second for a 30 fps stream) must not stutter: each frame goes out when
+    it arrives instead of waiting for a 30 fps tick, so the gaps stay near 1/24 s and never jump to two ticks."""
+    stream = Stream("cam", fps=30)
+    stop = threading.Event()
+
+    def camera() -> (
+        None
+    ):  # 24 fps, every frame clearly different so its JPEG differs too
+        n, due = 0, time.monotonic()
+        while not stop.is_set():
+            n += 1
+            stream.set_frame(np.full((48, 64, 3), (n * 53) % 256, np.uint8))
+            due += 1 / 24
+            time.sleep(max(0.0, due - time.monotonic()))
+
+    threading.Thread(target=camera, daemon=True).start()
+    try:
+        v = viewer(serve(stream), "/cam")
+        last = v.next_part()["body"]
+        new_frame_times = []
+        while (
+            len(new_frame_times) < 48
+        ):  # time only parts that carry a new frame, not repeats
+            body = v.next_part()["body"]
+            if body != last:
+                new_frame_times.append(time.monotonic())
+                last = body
+    finally:
+        stop.set()
+    gaps = [b - a for a, b in itertools.pairwise(new_frame_times)]
+    limit = (
+        0.062 if sys.platform == "win32" else 0.055
+    )  # Windows timers tick every 15.6 ms; a held frame is 67 ms
+    assert max(gaps) < limit, (
+        f"a gap of {max(gaps) * 1000:.0f} ms between new frames: one was held for a tick"
+    )
 
 
 @pytest.mark.skipif(
     sys.version_info < (3, 12), reason="eager_task_factory is new in 3.12"
 )
 def test_join_does_not_deadlock_under_an_eager_task_factory(monkeypatch):
-    calls = {"n": 0}
+    original_init = stream_module._Fanout.__init__
 
-    async def first_tick_now(self, tick, interval):
-        calls["n"] += 1
-        if calls["n"] > 1:
-            await asyncio.sleep(0.01)
-        return True
+    def ready_at_once(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        self.new_frame.set()  # the first send then runs inside task creation, before _join returns
 
-    monkeypatch.setattr(stream_module._Fanout, "_sleep_until", first_tick_now)
+    monkeypatch.setattr(stream_module._Fanout, "__init__", ready_at_once)
     stream = Stream("cam")
     stream.set_frame(solid(64, 48, (0, 255, 0)))
     done = threading.Event()
@@ -221,7 +262,7 @@ def test_join_does_not_deadlock_under_an_eager_task_factory(monkeypatch):
 
     threading.Thread(target=asyncio.run, args=(scenario(),), daemon=True).start()
     assert done.wait(3), (
-        "joining deadlocked: the fan-out ran its first tick while the stream lock was held"
+        "joining deadlocked: the fan-out sent its first frame while the stream lock was held"
     )
 
 
@@ -229,7 +270,10 @@ def test_raising_fps_takes_effect_quickly(serve, viewer):
     stream = Stream("cam", fps=0.5)
     stream.set_frame(solid(64, 48, (0, 255, 0)))
     v = viewer(serve(stream), "/cam")
-    v.next_part()
+    v.next_part()  # sent on joining
+    v.next_part()  # the repeat of the still frame; the next one is now due 2 s later at fps 0.5
+    stream.set_frame(solid(64, 48, (0, 0, 255)))
+    time.sleep(0.1)
     stream.fps = 30
     start = time.monotonic()
     v.next_part()
@@ -238,13 +282,12 @@ def test_raising_fps_takes_effect_quickly(serve, viewer):
     )
 
 
-def test_static_scene_is_resent_close_to_fps(serve, viewer):
+def test_still_frame_is_repeated_every_second(serve, viewer, monkeypatch):
+    monkeypatch.setattr(stream_module, "_REPEAT_AFTER", 1.0)
     stream = Stream("cam", fps=20)
     stream.set_frame(solid(64, 48, (0, 0, 255)))
-    parts = count_parts(viewer(serve(stream), "/cam"), 2.0)
-    assert (
-        32 <= parts <= 42
-    )  # re-sent every 1/fps plus a short grace (at most 10 ms) for a late frame
+    parts = count_parts(viewer(serve(stream), "/cam"), 2.5)
+    assert 3 <= parts <= 4, f"{parts} parts in 2.5 s: one on joining, then one a second"
 
 
 # Validation ---------------------------------------------------------------------------------------------------------
@@ -503,3 +546,32 @@ def test_streaming_survives_main_thread_exit(tmp_path):
         check=False,
     )
     assert "streamed after shutdown began" in out.stdout, out.stdout + out.stderr
+
+
+def test_no_delivery_task_outlives_its_viewers():
+    """The last viewer leaving must end the delivery task, whatever step it is at. Before Python 3.12,
+    asyncio.wait_for could swallow that cancellation right after a wake-up, leaving a task that encoded a frame
+    every second for nobody; this hits that window (a wake, then the leave 0, 1 or 2 loop steps later)."""
+    stream = Stream("cam")
+    stream.set_frame(solid(64, 48, (0, 255, 0)))
+
+    async def scenario() -> int:
+        leaked = 0
+        for steps in (0, 1, 2):
+            for _ in range(20):
+                fanout = stream._join()
+                await asyncio.sleep(0.005)  # the task is now waiting for a frame
+                fanout.wake()
+                for _ in range(steps):
+                    await asyncio.sleep(0)
+                stream._leave(fanout)
+                await asyncio.sleep(0.005)
+                if not fanout.task.done():
+                    leaked += 1
+                    fanout.task.cancel()
+        return leaked
+
+    leaked = asyncio.run(scenario())
+    assert leaked == 0, (
+        f"{leaked} of 60 delivery tasks kept running after their last viewer left"
+    )

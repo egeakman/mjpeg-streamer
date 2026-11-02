@@ -7,7 +7,8 @@ is guarded by one `threading.Lock` and held only for a few assignments; encoding
 
 A new frame is encoded once, by whichever viewer needs it first, on a shared worker pool (OpenCV releases the GIL
 while encoding). Every other viewer, on any server, reuses the cached bytes, so cost no longer grows with the
-number of viewers. Nothing is encoded while nobody is watching, and encodes are capped at the stream's fps.
+number of viewers. Nothing is encoded while nobody is watching. Each server sends a new frame as soon as it arrives,
+at most fps times a second, and repeats the latest one after a quiet second.
 """
 
 from __future__ import annotations
@@ -217,14 +218,18 @@ class _RateMeter:
             return self._total / self._window
 
 
+_REPEAT_AFTER = 1.0  # seconds without a new frame before the latest one is sent again
+
+
 class _Fanout:
     """Delivery for one stream on one event loop.
 
-    A single ticker task wakes on the stream's tick, gets that tick's part once, and resolves one shared future that
-    every viewer on the loop is waiting on. Viewers keep no timers of their own; one that is still writing when a
-    tick fires simply picks up the next one. Ticks sit on the shared monotonic clock, so viewers on every server ask
-    for the same frame at the same moment and it is encoded once. Lives on its loop's thread, except for the viewer
-    count (stream lock).
+    A single task sends each new frame as soon as it arrives, never more than `fps` times a second, by resolving one
+    shared future that every viewer on the loop is waiting on. Viewers keep no timers of their own; one that is still
+    writing when a frame goes out simply picks up the next one. `set_frame` wakes the task of every loop, and they all
+    ask for the same frame at about the same moment, so it is encoded once. Without new frames the latest one is sent
+    again every `_REPEAT_AFTER` seconds, so still images keep flowing and idle connections stay open. Lives on its
+    loop's thread, except for the viewer count (stream lock).
     """
 
     def __init__(self, stream: Stream, loop: asyncio.AbstractEventLoop) -> None:
@@ -235,35 +240,33 @@ class _Fanout:
         self.encode_error_logged = False
         self.waiter: asyncio.Future[bytes] = loop.create_future()
         self.task: asyncio.Task[None] | None = None
+        self.new_frame = asyncio.Event()
 
     def start(self) -> None:
-        """Start the ticker. Never call this holding the stream lock: an eager task factory runs it right away."""
+        """Start delivering. Never call this holding the stream lock: an eager task factory runs it right away."""
         self.task = self.loop.create_task(
             self._run(), name=f"mjpeg-fanout:{self.stream.name}"
         )
 
     async def _run(self) -> None:
-        served = float("-inf")
+        sent_at = float("-inf")  # when the last frame was due to go out
         try:
             while True:
-                interval = 1 / self.stream.fps
-                now = self.loop.time()
-                # Ticks sit just after the moment frames arrive (see Stream.set_frame), so a camera running at
-                # the stream's fps has each frame sent right away instead of waiting up to a full interval.
-                offset = self.stream._arrival_phase + min(interval / 4, 0.006)
-                tick = ((now - offset) // interval + 1) * interval + offset
-                # Never sooner than one interval after the last send: a phase shift or an early wake-up must not
-                # serve twice within an interval or push the rate above fps.
-                tick = max(tick, served + interval)
-                if not await self._sleep_until(tick, interval):
-                    continue  # fps changed while waiting: plan the next tick at the new rate
-                served = tick
+                # A new frame, or else the latest one again after a quiet spell. A timer rather than wait_for:
+                # before Python 3.12, wait_for could swallow the cancellation that ends this task.
+                repeat = self.loop.call_later(_REPEAT_AFTER, self.new_frame.set)
+                try:
+                    await self.new_frame.wait()
+                finally:
+                    repeat.cancel()
+                self.new_frame.clear()
+                sent_at = await self._wait_for_turn(sent_at)
                 try:
                     part = await self.stream._next_part()
                 except Exception:
                     if not self.encode_error_logged:
                         log.exception(
-                            "Stream %r: encoding failed; retrying next tick",
+                            "Stream %r: encoding failed; retrying with the next frame",
                             self.stream.name,
                         )
                         self.encode_error_logged = True
@@ -280,13 +283,17 @@ class _Fanout:
                 ConnectionResetError(f"delivery of stream {self.stream.name!r} stopped")
             )
 
-    async def _sleep_until(self, tick: float, interval: float) -> bool:
-        """Sleep until `tick`, in short steps so an fps change is noticed; False if fps changed meanwhile."""
-        while (remaining := tick - self.loop.time()) > 0:
+    async def _wait_for_turn(self, sent_at: float) -> float:
+        """Wait until 1/fps after the last send, rechecking fps so a change applies at once; returns the send time."""
+        waited = False
+        while (remaining := sent_at + 1 / self.stream.fps - self.loop.time()) > 0:
+            waited = True
             await asyncio.sleep(min(remaining, 0.1))
-            if 1 / self.stream.fps != interval:
-                return False
-        return True
+        # After a wait, count from the planned time, so sleep overshoot does not lower the rate.
+        return sent_at + 1 / self.stream.fps if waited else self.loop.time()
+
+    def wake(self) -> None:
+        self.new_frame.set()
 
     def _fail(self, exc: BaseException) -> None:
         if not self.waiter.done():
@@ -311,7 +318,9 @@ class Stream:
             1-64 characters of a-z, 0-9, '_' or '-'.
         size: Output (width, height), or None to keep each frame's own size. Frames are not letterboxed.
         quality: JPEG quality, clamped to 1-100.
-        fps: Frames per second sent to each viewer. The last frame is re-sent until a new one arrives.
+        fps: Most frames per second sent to each viewer. Each new frame goes out as soon as it arrives (sooner
+            frames wait their turn, and only the latest is sent); without new frames the latest one is sent again
+            every second.
     """
 
     def __init__(
@@ -336,8 +345,6 @@ class Stream:
         self._pending: concurrent.futures.Future[bytes] | None = None
         self._pending_key: tuple[int, int] | None = None
         self._fanouts: dict[asyncio.AbstractEventLoop, _Fanout] = {}
-        self._arrival_phase = 0.0  # when, within a 1/fps interval, frames arrive
-        self._last_arrival = float("-inf")
         self._sent = _RateMeter()
         self._warned_encode_failure = False
 
@@ -381,30 +388,21 @@ class Stream:
         The array is used as is, without a copy: do not modify it afterwards.
         """
         frame = _check_frame(frame)
-        now = time.monotonic()
         with self._lock:
             self._frame = frame
             self._frame_seq += 1
-            # Align ticks to frames only when frames arrive at the stream's own rate (within 10%). Faster, slower or
-            # irregular producers would pull the schedule off fps, so for them the schedule stays where it is.
-            interval = 1 / self._fps
-            if 0.9 * interval <= now - self._last_arrival <= 1.1 * interval:
-                self._arrival_phase = now % interval
-            self._last_arrival = now
+            fanouts = list(self._fanouts.values())
+        for fanout in fanouts:  # one wake-up per server loop, not per viewer
+            try:
+                fanout.loop.call_soon_threadsafe(fanout.wake)
+            except RuntimeError:  # that loop has closed
+                pass
 
     def latest_frame(self) -> np.ndarray:
         """The latest frame, or the black placeholder if none was set yet."""
         with self._lock:
             frame, size = self._frame, self._size
         return frame if frame is not None else self._placeholder(size)
-
-    def _clear_frame(self) -> None:
-        """Forget the latest frame, so viewers get the placeholder instead of an old image presented as live."""
-        with self._lock:
-            self._frame = None
-            self._frame_seq += (
-                1  # a new key, so the cached part of the old frame is not reused
-            )
 
     def latest_jpeg(self) -> bytes:
         """The latest frame as JPEG bytes, encoded in the calling thread if it is not cached yet."""
@@ -441,8 +439,8 @@ class Stream:
     async def _next_part(self) -> bytes:
         """The multipart part to send now: cached if current, otherwise encoded once on the worker pool.
 
-        Each loop's fan-out calls this once per tick, on the same ticks for every loop, and concurrent calls for the
-        same frame share one encode: a frame is encoded at most once, and encodes never exceed fps.
+        Each loop's fan-out calls this when it sends; calls for the same frame, from any loop, share one encode, so a
+        frame is encoded at most once. With one server, encodes never exceed fps.
         """
         pool = (
             _encoder_pool()

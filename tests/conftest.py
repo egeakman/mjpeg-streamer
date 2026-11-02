@@ -16,6 +16,17 @@ except ImportError:
 from tests.helpers import Viewer, free_port, wait_for_port
 
 
+@pytest.fixture(autouse=True)
+def quick_repeats(monkeypatch):
+    """Still streams repeat their frame every 0.2 s instead of every second, so tests that read several parts of a
+    still image stay fast. Tests about the repeat itself set the real value. (2024.2.8 has no such setting.)"""
+    try:
+        import mjpeg_streamer.stream as stream_module
+    except ImportError:
+        return
+    monkeypatch.setattr(stream_module, "_REPEAT_AFTER", 0.2, raising=False)
+
+
 @pytest.fixture
 def serve():
     """serve(*streams) starts a server on a free loopback port and returns the port."""
