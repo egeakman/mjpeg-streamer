@@ -1,37 +1,43 @@
+"""One server, several streams: the camera at two settings, and a picture drawn in code."""
+
+import time
+
 import cv2
-from mjpeg_streamer import MjpegServer, Stream
+import numpy as np
+
+from mjpeg_streamer import Server, Stream
 
 cap = cv2.VideoCapture(0)
-cap2 = cv2.VideoCapture("best_mjpeg_streamer.mp4")
 
-# You can have multiple sources feeding different streams
-stream = Stream("first_source", size=(640, 480), quality=50, fps=30)
-stream2 = Stream("second_source", size=(320, 240), quality=40, fps=24)
-stream3 = Stream("third_source", size=(640, 480), quality=80, fps=15)
+full = Stream("camera", size=(640, 480), quality=50, fps=30)
+small = Stream("camera_small", size=(320, 240), quality=40, fps=10)
+clock = Stream("clock", size=(320, 120), quality=80, fps=1)
 
-# You can also have a single server streaming multiple streams
-server = MjpegServer("localhost", 8080)
-server.add_stream(stream)
-server.add_stream(stream2)
+server = Server("localhost", 8080)
+for stream in (full, small, clock):
+    server.add_stream(stream)
 server.start()
+print("Streams:", server.urls()[0], "- press q in the window to quit")
 
-while True:
-    _, frame = cap.read()
-    _, frame2 = cap2.read()
-    cv2.imshow(stream.name, frame)
-    cv2.imshow(stream2.name, frame2)
-    if cv2.waitKey(1) == ord("q"):
-        break
+try:
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            print("No frame from the camera; stopping")
+            break
+        # The same frame feeds two streams with different settings; each is encoded once per frame.
+        full.set_frame(frame)
+        small.set_frame(frame)
 
-    # Here we set the same frame to both first and second stream,
-    # that way we can stream the same source with different settings
-    stream.set_frame(frame)
-    stream2.set_frame(frame)
+        # Any numpy image can be a source, not just a camera.
+        picture = np.zeros((120, 320, 3), np.uint8)
+        cv2.putText(picture, time.strftime("%H:%M:%S"), (40, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (255, 255, 255), 2)
+        clock.set_frame(picture)
 
-    # Here we stream a video file to the third stream
-    stream3.set_frame(frame2)
-
-server.stop()
-cap.release()
-cap2.release()
-cv2.destroyAllWindows()
+        cv2.imshow(full.name, frame)
+        if cv2.waitKey(1) == ord("q"):
+            break
+finally:
+    server.stop()
+    cap.release()
+    cv2.destroyAllWindows()
