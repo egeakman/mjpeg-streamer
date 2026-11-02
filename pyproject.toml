@@ -74,10 +74,6 @@ lint.ignore = [
   "TID252", # Relative imports are banned | __init__.py
   "TRY003", # Avoid specifying long messages outside the exception class
 ]
-lint.per-file-ignores."src/mjpeg_streamer/cli.py" = [
-  "BLE001",  # blind `except Exception` in the legacy shutdown path; CLI rewritten in Phase 4
-  "PLW0602", # `global bandwidth` without assignment; CLI rewritten in Phase 4
-]
 
 [tool.pyright]
 venv = ".venv"
