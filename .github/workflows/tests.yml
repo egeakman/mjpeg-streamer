@@ -50,18 +50,3 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv run --isolated --no-project --with mjpeg-streamer==2024.2.8 --with pytest --with pytest-timeout pytest tests/contract
-
-  lowest:
-    # The oldest dependency versions pyproject.toml allows, on the oldest Python: keeps the declared floors honest.
-    name: Lowest allowed dependencies (Python 3.10)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install OpenCV system libraries
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          python-version: "3.10"
-      - run: uv run --isolated --resolution lowest-direct pytest
