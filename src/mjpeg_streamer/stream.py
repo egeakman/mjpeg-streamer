@@ -393,6 +393,14 @@ class Stream:
             frame, size = self._frame, self._size
         return frame if frame is not None else self._placeholder(size)
 
+    def _clear_frame(self) -> None:
+        """Forget the latest frame, so viewers get the placeholder instead of an old image presented as live."""
+        with self._lock:
+            self._frame = None
+            self._frame_seq += (
+                1  # a new key, so the cached part of the old frame is not reused
+            )
+
     def latest_jpeg(self) -> bytes:
         """The latest frame as JPEG bytes, encoded in the calling thread if it is not cached yet."""
         with self._lock:
@@ -507,8 +515,10 @@ class Stream:
             if new:
                 fanout = self._fanouts[loop] = _Fanout(self, loop)
             fanout.viewers += 1
+            viewers = sum(f.viewers for f in self._fanouts.values())
         if new:
             fanout.start()
+        self._viewers_changed(viewers)
         return fanout
 
     def _leave(self, fanout: _Fanout) -> None:
@@ -519,7 +529,12 @@ class Stream:
                     del self._fanouts[fanout.loop]
                 if fanout.task is not None:
                     fanout.task.cancel()
+            viewers = sum(f.viewers for f in self._fanouts.values())
         fanout.flush()
+        self._viewers_changed(viewers)
+
+    def _viewers_changed(self, viewers: int) -> None:
+        """Called (outside the stream lock) whenever the number of viewers changes; for subclasses."""
 
     def _viewer_count(self) -> int:
         with self._lock:

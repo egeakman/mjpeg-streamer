@@ -459,6 +459,9 @@ class Server:
             asyncio.CancelledError
         ):  # the viewer disconnected (handler_cancellation) or the server is stopping
             log.debug("Viewer of %r disconnected (%s)", stream.name, request.remote)
+            if request.transport is not None:
+                # A stalled viewer's socket would otherwise wait for its full send buffer to drain.
+                request.transport.abort()
             raise
         finally:
             if fanout is not None:
