@@ -34,6 +34,9 @@ server = Server("localhost", 8080)
 Most programs need no changes. These are the ones you might notice:
 
 - **Python 3.10 or newer.** On 3.6 to 3.9, pip keeps installing `2024.2.8`.
+- **OpenCV comes as `opencv-python-headless`** (no window functions) instead of `opencv-python`. Upgrading leaves both
+  installed, which breaks `cv2`: uninstall both and reinstall one. Keep `opencv-python` if your code calls
+  `cv2.imshow`; the README's "About OpenCV" section has the commands.
 - **`stop()` returns.** It used to raise `GracefulExit` in the calling thread, which usually ended the program. It now
   stops the server, disconnects the viewers and returns, so code after `stop()` runs, and the server can be started
   again.

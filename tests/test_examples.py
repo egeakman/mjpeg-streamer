@@ -1,14 +1,15 @@
 """Every script in examples/ runs against a synthetic camera, and every stream it creates is served.
 
-The camera, the preview window and the ports are replaced: cv2.VideoCapture yields generated frames, cv2.imshow does
-nothing, and each port an example asks for is mapped to a free one. When the example first asks for a key press
-(cv2.waitKey, or input() for the managed example) every stream of every server is fetched over HTTP, then "q" (or
-Enter) ends the example, which must stop its servers.
+The camera and the ports are replaced: cv2.VideoCapture yields generated frames, and each port an example asks for is
+mapped to a free one. After the example's own loop has read a few frames (or when the managed example waits for
+Enter), every stream of every server is fetched over HTTP; then the camera reports no more frames (or Enter is
+pressed), which ends the example, and it must have stopped its servers.
 """
 
 import builtins
 import re
 import runpy
+import threading
 import time
 from pathlib import Path
 
@@ -24,6 +25,8 @@ EXAMPLES = sorted((Path(__file__).parent.parent / "examples").glob("*.py"))
 
 
 class FakeCamera:
+    on_main_thread_frames = None  # called with the frame count when the example's own loop reads (main thread)
+
     def __init__(self, source) -> None:
         self.frames = 0
 
@@ -33,6 +36,11 @@ class FakeCamera:
     def read(self):
         time.sleep(1 / 60)
         self.frames += 1
+        if (
+            threading.current_thread() is threading.main_thread()
+            and not FakeCamera.on_main_thread_frames(self.frames)
+        ):
+            return False, None  # the camera "ends", so the example's loop stops
         frame = np.zeros((480, 640, 3), np.uint8)
         frame[:, :, 1] = self.frames % 256
         return True, frame
@@ -81,14 +89,12 @@ def test_example_serves_every_stream_it_creates(path, monkeypatch):
                 viewer.conn.close()
                 checked.append(stream.name)
 
-    key_presses = []
-
-    def wait_key(delay: int = 0) -> int:
-        key_presses.append(delay)
-        if len(key_presses) < 10:  # let a few frames through first
-            return -1
-        check_and_quit()
-        return ord("q")
+    def keep_reading(frames: int) -> bool:
+        if frames < 10:  # let a few frames through first
+            return True
+        if not checked:
+            check_and_quit()
+        return False
 
     def enter(prompt: str = "") -> str:
         time.sleep(0.3)  # let the capture thread deliver a frame
@@ -98,14 +104,14 @@ def test_example_serves_every_stream_it_creates(path, monkeypatch):
     monkeypatch.setattr(mjpeg_streamer, "Server", TestServer)
     monkeypatch.setattr(stream_module.Stream, "__init__", record_stream)
     monkeypatch.setattr(cv2, "VideoCapture", FakeCamera)
-    monkeypatch.setattr(cv2, "imshow", lambda *args: None)
-    monkeypatch.setattr(cv2, "waitKey", wait_key)
-    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
+    monkeypatch.setattr(FakeCamera, "on_main_thread_frames", staticmethod(keep_reading))
     monkeypatch.setattr(builtins, "input", enter)
 
     runpy.run_path(str(path), run_name="__main__")
 
-    assert checked, "the example never asked for a key press, so nothing was checked"
+    assert checked, (
+        "the example never read frames or waited for Enter, so nothing was checked"
+    )
     assert not any(server.is_running() for server in servers), (
         "every server is stopped at the end"
     )

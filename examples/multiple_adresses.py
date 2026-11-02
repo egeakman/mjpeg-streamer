@@ -16,6 +16,7 @@ server.add_stream(stream)
 server.start()
 for url in server.urls():
     print("Streaming at", url + stream.name)
+print("Press Ctrl+C to stop")
 
 try:
     while True:
@@ -24,10 +25,8 @@ try:
             print("No frame from the camera; stopping")
             break
         stream.set_frame(frame)
-        cv2.imshow(stream.name, frame)
-        if cv2.waitKey(1) == ord("q"):
-            break
+except KeyboardInterrupt:
+    pass
 finally:
     server.stop()
     cap.release()
-    cv2.destroyAllWindows()

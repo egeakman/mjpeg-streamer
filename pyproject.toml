@@ -48,7 +48,7 @@ classifiers = [
 dependencies = [
   "aiohttp>=3.14",
   "numpy>=1.24",
-  "opencv-python>=4.8.1.78",
+  "opencv-python-headless>=4.8.1.78",
 ]
 urls.Homepage = "https://github.com/egeakman/mjpeg-streamer"
 urls.Issues = "https://github.com/egeakman/mjpeg-streamer/issues"

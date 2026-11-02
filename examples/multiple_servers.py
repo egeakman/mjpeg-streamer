@@ -19,7 +19,7 @@ low_res.add_stream(preview)  # the same stream on a second server
 try:
     main.start()
     low_res.start()
-    print("Streaming at", main.urls()[0], "and", low_res.urls()[0], "- press q in the window to quit")
+    print("Streaming at", main.urls()[0], "and", low_res.urls()[0], "- press Ctrl+C to stop")
     while True:
         ok, frame = cap.read()
         if not ok:
@@ -27,11 +27,9 @@ try:
             break
         stream.set_frame(frame)
         preview.set_frame(frame)
-        cv2.imshow(stream.name, frame)
-        if cv2.waitKey(1) == ord("q"):
-            break
+except KeyboardInterrupt:
+    pass
 finally:
     main.stop()
     low_res.stop()
     cap.release()
-    cv2.destroyAllWindows()

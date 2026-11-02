@@ -31,16 +31,19 @@ OpenCV publishes several packages that all provide the same `cv2` module: `openc
 and their `-contrib` versions. [OpenCV asks you to install only one of them](https://github.com/opencv/opencv-python#installation-and-usage);
 two at once leave a broken `cv2`.
 
-- mjpeg-streamer depends on `opencv-python`, the package with `cv2.imshow` and the other window functions.
-- **Servers and Docker images without a display** can use `opencv-python-headless` (smaller, no GUI libraries)
-  by replacing the package in one step:
+- mjpeg-streamer depends on **`opencv-python-headless`**: it has everything streaming needs, no GUI libraries, and
+  works on servers, in Docker and on boards without a display.
+- **Need `cv2.imshow` or other window functions in your own code?** Replace the headless package with the full one:
 
   ```bash
-  pip install mjpeg-streamer && pip uninstall -y opencv-python && pip install opencv-python-headless
+  pip uninstall -y opencv-python-headless && pip install opencv-python
   ```
 
-  `pip check` then reports `opencv-python` as missing, which is expected; repeat the swap after upgrading
+  `pip check` then reports `opencv-python-headless` as missing, which is expected; repeat the swap after upgrading
   mjpeg-streamer.
+- **Upgrading from `2024.2.8`**, which installed `opencv-python`: the upgrade adds `opencv-python-headless` next to
+  it. Uninstall both and reinstall the one you want (`pip uninstall -y opencv-python opencv-python-headless`, then
+  `pip install opencv-python-headless` or `opencv-python`).
 - **OpenCV built for your board** (a Jetson with CUDA or GStreamer, a Raspberry Pi system package): pip's OpenCV
   would hide it. Install mjpeg-streamer without its dependencies and add the other two yourself:
 
@@ -118,13 +121,11 @@ try:
         if not ok:
             break
         stream.set_frame(frame)  # any HxW or HxWx3 uint8 numpy image, from any thread
-        cv2.imshow(stream.name, frame)
-        if cv2.waitKey(1) == ord("q"):
-            break
+except KeyboardInterrupt:  # Ctrl+C
+    pass
 finally:
     server.stop()
     cap.release()
-    cv2.destroyAllWindows()
 ```
 
 Open <http://localhost:8080/my_camera> for the stream or <http://localhost:8080/> for the list of streams.

@@ -10,6 +10,9 @@ See [MIGRATION.md](MIGRATION.md) for upgrading.
 ### Breaking changes
 
 - Python 3.10 or newer is required. pip installs `2024.2.8` on Python 3.6 to 3.9.
+- The OpenCV dependency is `opencv-python-headless` instead of `opencv-python` (no GUI libraries; works on servers and
+  in Docker). Code that calls `cv2.imshow` needs `opencv-python` instead; upgrades leave both installed, so uninstall
+  both and reinstall one (see the README).
 - `stop()` stops the server and returns instead of raising `GracefulExit` in the calling thread.
 - `start()` returns once the server is listening and raises start-up errors (such as a port in use) in the caller.
 - Stream names must be 1-64 characters of `a-z`, `0-9`, `_` or `-` after lower-casing and replacing spaces with `_`.

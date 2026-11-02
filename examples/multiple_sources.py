@@ -17,7 +17,7 @@ server = Server("localhost", 8080)
 for stream in (full, small, clock):
     server.add_stream(stream)
 server.start()
-print("Streams:", server.urls()[0], "- press q in the window to quit")
+print("Streams:", server.urls()[0], "- press Ctrl+C to stop")
 
 try:
     while True:
@@ -34,10 +34,8 @@ try:
         cv2.putText(picture, time.strftime("%H:%M:%S"), (40, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (255, 255, 255), 2)
         clock.set_frame(picture)
 
-        cv2.imshow(full.name, frame)
-        if cv2.waitKey(1) == ord("q"):
-            break
+except KeyboardInterrupt:
+    pass
 finally:
     server.stop()
     cap.release()
-    cv2.destroyAllWindows()
