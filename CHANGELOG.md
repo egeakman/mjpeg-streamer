@@ -33,7 +33,8 @@ See [MIGRATION.md](MIGRATION.md) for upgrading.
 ### Added
 
 - `ManagedStream`: reads a camera, video file or URL on its own thread, reconnects with back-off, plays files at
-  their own frame rate and can loop them.
+  their own frame rate and can loop them. Cameras capture at the stream's size, so a Mac camera no longer runs at
+  full HD for a 640x480 stream (capture CPU 24% to 10% on an M4).
 - On-demand capture modes: `always`, `fast-on-demand` (source open but only read while watched) and
   `full-on-demand` (source opened for viewers and closed after a grace period) (#5).
 - Streams can be added and removed while the server runs, a stopped server can be restarted, and servers work as

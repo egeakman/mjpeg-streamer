@@ -21,6 +21,7 @@ class FakeCapture:
         self.reads = 0
         self.grabs = 0
         self.released = False
+        self.props: dict[int, float] = {}
 
     def isOpened(self) -> bool:
         return self.behaviour.get("open_ok", True)
@@ -40,6 +41,7 @@ class FakeCapture:
         return 0.0
 
     def set(self, prop, value) -> bool:
+        self.props[prop] = value
         return True
 
     def release(self) -> None:
@@ -218,6 +220,26 @@ def test_unreadable_looping_file_does_not_spin(fake_cv2, tmp_path):
     assert total_reads(opened) == 5, (
         "three frames, one failed read, one rewind, then the end"
     )
+
+
+def test_cameras_capture_at_the_stream_size(fake_cv2):
+    opened, _ = fake_cv2
+    with ManagedStream("cam", 0, size=(640, 480)):
+        assert wait_for(lambda: opened)
+    assert opened[0].props == {
+        cv2.CAP_PROP_FRAME_WIDTH: 640,
+        cv2.CAP_PROP_FRAME_HEIGHT: 480,
+    }
+
+
+def test_urls_and_unsized_cameras_keep_their_own_size(fake_cv2):
+    opened, _ = fake_cv2
+    with (
+        ManagedStream("url", "rtsp://camera/live", size=(640, 480)),
+        ManagedStream("native", 0),
+    ):
+        assert wait_for(lambda: len(opened) == 2)
+    assert all(not capture.props for capture in opened)
 
 
 def test_stop_is_prompt_while_idle(fake_cv2):

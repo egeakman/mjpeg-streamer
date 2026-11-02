@@ -8,6 +8,8 @@ import numpy as np
 from mjpeg_streamer import Server, Stream
 
 cap = cv2.VideoCapture(0)
+cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)  # capture at the size you stream: much cheaper than full HD
+cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 
 full = Stream("camera", size=(640, 480), quality=50, fps=30)
 small = Stream("camera_small", size=(320, 240), quality=40, fps=10)

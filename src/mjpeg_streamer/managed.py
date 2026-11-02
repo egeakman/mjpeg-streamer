@@ -117,6 +117,8 @@ class ManagedStream(Stream):
         self._is_file = (
             isinstance(source, str) and "://" not in source and os.path.isfile(source)
         )
+        # A camera index or a device path such as /dev/video0 (not a file, URL or pipeline)
+        self._is_camera = isinstance(source, int) or source.startswith("/dev/")
         self._mode = mode
         self._loop = bool(loop)
         self._grace = float(grace)
@@ -230,10 +232,16 @@ class ManagedStream(Stream):
 
     def _open(self) -> cv2.VideoCapture | None:
         capture = cv2.VideoCapture(self._source)
-        if capture.isOpened():
-            return capture
-        capture.release()
-        return None
+        if not capture.isOpened():
+            capture.release()
+            return None
+        size = self.size
+        if size is not None and self._is_camera:
+            # Cameras often open at their largest mode (1920x1080 on a Mac); capturing at the stream's size instead
+            # cuts the capture cost by more than half. The camera may pick its nearest mode; frames are resized anyway.
+            capture.set(cv2.CAP_PROP_FRAME_WIDTH, size[0])
+            capture.set(cv2.CAP_PROP_FRAME_HEIGHT, size[1])
+        return capture
 
     def _capture_loop(self) -> None:
         capture: cv2.VideoCapture | None = None

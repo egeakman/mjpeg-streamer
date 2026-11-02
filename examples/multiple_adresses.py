@@ -9,6 +9,8 @@ import cv2
 from mjpeg_streamer import Server, Stream
 
 cap = cv2.VideoCapture(0)
+cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)  # capture at the size you stream: much cheaper than full HD
+cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 stream = Stream("camera", size=(640, 480), quality=50, fps=30)
 
 server = Server(["127.0.0.1", "::1"], 8080)  # IPv4 and IPv6 loopback

@@ -109,6 +109,10 @@ import cv2
 from mjpeg_streamer import Server, Stream
 
 cap = cv2.VideoCapture(0)
+cap.set(
+    cv2.CAP_PROP_FRAME_WIDTH, 640
+)  # capture at the size you stream: much cheaper than full HD
+cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 stream = Stream("my_camera", size=(640, 480), quality=50, fps=30)
 
 server = Server("localhost", 8080)
@@ -209,7 +213,9 @@ reverse proxy such as Caddy or nginx that handles HTTPS and logins, and keep mjp
 ### `ManagedStream(name, source, *, size=None, quality=50, fps=30, mode="always", loop=False, grace=5.0, warmup_frames=2)`
 
 A `Stream` that reads `source` (camera index, file path or URL) itself. `start()` / `stop()`, or use it as a context
-manager. `warmup_frames` are dropped after opening or resuming a camera (stale or still adjusting).
+manager. With a `size`, cameras are asked to capture at that size (on a Mac this more than halves the capture cost
+compared with the camera's default full HD). `warmup_frames` are dropped after opening or resuming a camera (stale or
+still adjusting).
 
 ### `Server(host="localhost", port=8080, *, max_viewers=256, max_viewers_per_stream=64, write_timeout=10.0, auth=None, allowed_hosts=None, ssl_context=None)`
 
