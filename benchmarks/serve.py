@@ -13,7 +13,12 @@ import time
 
 import numpy as np
 
-from mjpeg_streamer import MjpegServer, Stream
+from mjpeg_streamer import Stream
+
+try:  # the new name; 2024.2.8 only has MjpegServer
+    from mjpeg_streamer import Server
+except ImportError:
+    from mjpeg_streamer import MjpegServer as Server
 
 SRC_W, SRC_H = 1280, 720
 BITS, BLOCK = 32, 32
@@ -67,7 +72,7 @@ def main() -> None:
     stream = Stream(
         "bench", size=(width, height), quality=args.quality, fps=int(args.fps)
     )
-    server = MjpegServer("127.0.0.1", args.port)
+    server = Server("127.0.0.1", args.port)
     server.add_stream(stream)
     stop = threading.Event()
     threading.Thread(target=produce, args=(stream, args.fps, stop), daemon=True).start()

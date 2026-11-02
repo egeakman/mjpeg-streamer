@@ -4,7 +4,7 @@ import threading
 
 import cv2
 
-from mjpeg_streamer import MjpegServer, Stream
+from mjpeg_streamer import Server, Stream
 
 
 def parse_args() -> argparse.Namespace:
@@ -57,10 +57,22 @@ def run(
     cap.release()
 
 
+def print_banner(server: Server) -> None:
+    """The library logs instead of printing, so the CLI shows where the streams are."""
+    names = sorted(stream.name for stream in server.streams)
+    for index in server.urls():
+        print(f"\nStreams index: {index}")
+        print("Available streams:\n")
+        for name in names:
+            print(f"{index}{name}")
+        print("--------------------------------\n")
+    print("\nPress Ctrl+C to stop the server\n")
+
+
 def main() -> None:
     args = parse_args()
     size: tuple[int, int] = (args.width, args.height)
-    server = MjpegServer(args.host, args.port)
+    server = Server(args.host, args.port)
     threads: list[threading.Thread] = []
     stop_events: list[threading.Event] = []
 
@@ -92,6 +104,7 @@ def main() -> None:
         for thread in threads:
             thread.start()
         server.start()
+        print_banner(server)
         while True:
             if args.show_bandwidth:
                 print(

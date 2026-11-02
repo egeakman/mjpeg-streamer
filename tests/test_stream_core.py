@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 import mjpeg_streamer.stream as stream_module
-from mjpeg_streamer import MjpegServer, Stream
+from mjpeg_streamer import Server, Stream
 from tests.helpers import Viewer, decode, free_port, solid, wait_for_port
 
 
@@ -88,7 +88,7 @@ def test_one_stream_on_two_servers_is_encoded_once(viewer, encode_counter):
     ports = []
     for _ in range(2):
         port = free_port()
-        server = MjpegServer("127.0.0.1", port)
+        server = Server("127.0.0.1", port)
         server.add_stream(stream)
         server.start()
         wait_for_port(port)
@@ -419,7 +419,7 @@ def test_latest_frame_and_jpeg():
 
 def _start_server(*streams: Stream) -> int:
     port = free_port()
-    server = MjpegServer("127.0.0.1", port)
+    server = Server("127.0.0.1", port)
     for stream in streams:
         server.add_stream(stream)
     server.start()
@@ -475,10 +475,10 @@ def test_streaming_survives_main_thread_exit(tmp_path):
     script.write_text(
         "import http.client, socket, threading, time\n"
         "import numpy as np\n"
-        "from mjpeg_streamer import MjpegServer, Stream\n"
+        "from mjpeg_streamer import Server, Stream\n"
         "s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()\n"
         "stream = Stream('cam', fps=30)\n"
-        "server = MjpegServer('127.0.0.1', port); server.add_stream(stream); server.start()\n"
+        "server = Server('127.0.0.1', port); server.add_stream(stream); server.start()\n"
         "def produce():\n"
         "    for i in range(100):\n"
         "        stream.set_frame(np.full((48, 64, 3), i, np.uint8)); time.sleep(0.02)\n"

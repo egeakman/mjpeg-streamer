@@ -7,7 +7,12 @@ raises SystemExit in the caller (RULE-026). Each test uses its own port and the 
 
 import pytest
 
-from mjpeg_streamer import MjpegServer, Stream
+from mjpeg_streamer import Stream
+
+try:  # the new name; the 2024.2.8 baseline only has MjpegServer
+    from mjpeg_streamer import Server
+except ImportError:
+    from mjpeg_streamer import MjpegServer as Server
 from tests.helpers import Viewer, free_port, wait_for_port
 
 
@@ -17,7 +22,7 @@ def serve():
 
     def _serve(*streams: Stream) -> int:
         port = free_port()
-        server = MjpegServer("127.0.0.1", port)
+        server = Server("127.0.0.1", port)
         for stream in streams:
             server.add_stream(stream)
         server.start()

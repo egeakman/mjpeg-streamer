@@ -17,6 +17,7 @@ import concurrent.futures
 import logging
 import os
 import queue
+import re
 import threading
 import time
 import warnings
@@ -105,6 +106,21 @@ def _deprecated(old: str, new: str) -> None:
         DeprecationWarning,
         stacklevel=3,
     )
+
+
+_NAME = re.compile(r"[a-z0-9_-]{1,64}")
+
+
+def _check_name(name: object) -> str:
+    """Lower-cased, spaces to underscores (as in 2024.2.8), then it must be a safe URL path segment (RULE-001)."""
+    if not isinstance(name, str):
+        raise TypeError(f"name must be a string, got {type(name).__name__}")
+    normalized = name.lower().casefold().replace(" ", "_")
+    if not _NAME.fullmatch(normalized):
+        raise ValueError(
+            f"stream name {name!r} becomes {normalized!r}; it must be 1-64 characters of a-z, 0-9, '_' or '-'"
+        )
+    return normalized
 
 
 def _check_size(size: object) -> tuple[int, int] | None:
@@ -286,7 +302,8 @@ class Stream:
     """One MJPEG stream: give it frames with `set_frame()` and add it to one or more servers.
 
     Args:
-        name: Stream name. Lower-cased with spaces replaced by underscores; the result is its URL path.
+        name: Stream name. Lower-cased with spaces replaced by underscores; the result is its URL path and must be
+            1-64 characters of a-z, 0-9, '_' or '-'.
         size: Output (width, height), or None to keep each frame's own size. Frames are not letterboxed.
         quality: JPEG quality, clamped to 1-100.
         fps: Frames per second sent to each viewer. The last frame is re-sent until a new one arrives.
@@ -299,7 +316,7 @@ class Stream:
         quality: int = 50,
         fps: float = 30,
     ) -> None:
-        self.name = name.lower().casefold().replace(" ", "_")
+        self.name = _check_name(name)
         self._lock = threading.Lock()
         self._size = _check_size(size)
         self._quality = _check_quality(quality)

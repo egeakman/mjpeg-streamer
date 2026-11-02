@@ -45,8 +45,7 @@ classifiers = [
   "Topic :: Multimedia :: Video",
 ]
 dependencies = [
-  "aiohttp>=3.11",
-  "netifaces>=0.11",
+  "aiohttp>=3.14",
   "numpy>=1.24",
   "opencv-python>=4.8.1.78",
 ]
@@ -59,7 +58,7 @@ scripts.mjpeg-streamer = "mjpeg_streamer.cli:main"
 dev = [
   "hypothesis>=6.100",
   "psutil>=5.9",
-  "pytest>=8",
+  "pytest>=9",
   "pytest-timeout>=2.3",
   "ruff>=0.14",
 ]
