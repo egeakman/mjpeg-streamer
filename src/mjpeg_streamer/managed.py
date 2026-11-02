@@ -35,7 +35,12 @@ _M = TypeVar("_M", bound="ManagedStream")
 
 MODES = ("always", "fast-on-demand", "full-on-demand")
 _RETRY_MIN, _RETRY_MAX = 0.5, 10.0
-_USERINFO = re.compile(r"://[^/@\s]*@")
+_USERINFO = re.compile(
+    r"://[^/\s]*@"
+)  # up to the last "@", so a password containing "@" is removed whole
+_SECRET_PROPERTY = re.compile(
+    r"(?i)\b(user-?pw|user-?id|passw(?:or)?d|pwd|token|key)=\S+"
+)
 
 
 def safe_source(source: int | str) -> str:
@@ -45,7 +50,7 @@ def safe_source(source: int | str) -> str:
         return str(source)
     parts = urlsplit(source)
     if not parts.netloc:  # not a plain URL, e.g. a GStreamer pipeline with a URL inside: drop any user:password@
-        return _USERINFO.sub("://", source)
+        return _SECRET_PROPERTY.sub(r"\1=***", _USERINFO.sub("://", source))
     try:
         port = f":{parts.port}" if parts.port else ""
     except ValueError:

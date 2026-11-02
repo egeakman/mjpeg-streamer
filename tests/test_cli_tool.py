@@ -45,6 +45,13 @@ def test_safe_source_hides_credentials_inside_pipelines():
         == "rtsp://10.0.0.5:554/live"
     )
     assert safe_source(3) == "3"
+    assert safe_source(
+        "rtspsrc location=rtsp://cam/x user-id=admin user-pw=hunter2 ! appsink"
+    ) == ("rtspsrc location=rtsp://cam/x user-id=*** user-pw=*** ! appsink")
+    assert "hunter2" not in safe_source(
+        "rtspsrc location=rtsp://admin:hun@ter2@cam/x ! appsink"
+    )
+    assert safe_source("rtsp://admin:hun@ter2@cam/live") == "rtsp://cam/live"
     # Xiongmai/XMEye cameras put the credentials in the path
     xm = "rtsp://10.0.0.5:554/user=admin&password=hunter2&channel=1&stream=0.sdp?real_stream"
     assert safe_source(xm) == "rtsp://10.0.0.5:554"

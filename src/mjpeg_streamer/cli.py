@@ -30,7 +30,9 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         help="Address to listen on (repeatable; default localhost)",
     )
-    parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument(
+        "--port", type=int, default=8080, help="Port to listen on (default 8080)"
+    )
     parser.add_argument(
         "--prefix", type=str, default="source", help="Name prefix for the streams"
     )
@@ -41,10 +43,21 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="+",
         help="Camera index, video file or URL to stream (repeatable; default camera 0)",
     )
-    parser.add_argument("--width", type=int, default=640)
-    parser.add_argument("--height", type=int, default=480)
-    parser.add_argument("--quality", "-q", type=int, default=50)
-    parser.add_argument("--fps", type=int, default=30)
+    parser.add_argument(
+        "--width", type=int, default=640, help="Stream width in pixels (default 640)"
+    )
+    parser.add_argument(
+        "--height", type=int, default=480, help="Stream height in pixels (default 480)"
+    )
+    parser.add_argument(
+        "--quality", "-q", type=int, default=50, help="JPEG quality, 1-100 (default 50)"
+    )
+    parser.add_argument(
+        "--fps",
+        type=int,
+        default=30,
+        help="Frames per second sent to viewers (default 30)",
+    )
     parser.add_argument(
         "--show-bandwidth",
         action="store_true",

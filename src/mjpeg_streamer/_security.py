@@ -66,6 +66,8 @@ def check_auth(auth: object) -> tuple[bytes, bytes] | None:
     username, password = auth
     if not username or ":" in username:
         raise ValueError("auth username must be non-empty and contain no ':'")
+    if not password:
+        raise ValueError("auth password must not be empty")
     return username.encode(), password.encode()
 
 

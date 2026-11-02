@@ -136,7 +136,12 @@ def test_basic_auth():
 
 @pytest.mark.parametrize(
     ("auth", "error"),
-    [("viewer", TypeError), (("", "x"), ValueError), (("a:b", "x"), ValueError)],
+    [
+        ("viewer", TypeError),
+        (("", "x"), ValueError),
+        (("a:b", "x"), ValueError),
+        (("viewer", ""), ValueError),
+    ],
 )
 def test_bad_auth_is_rejected(auth, error):
     with pytest.raises(error):

@@ -99,9 +99,14 @@ def _encoder_pool() -> _EncoderPool:
         return _pool
 
 
+REMOVAL_DATE = (
+    "2028-01-01"  # deprecated names go in the first release on or after this date
+)
+
+
 def _deprecated(old: str, new: str) -> None:
     warnings.warn(
-        f"Stream.{old}() is deprecated and will be removed in a release at least 12 months after 2026; "
+        f"Stream.{old}() is deprecated and will be removed in the first release on or after {REMOVAL_DATE}; "
         f"use Stream.{new}() instead.",
         DeprecationWarning,
         stacklevel=3,

@@ -26,7 +26,7 @@ from typing import TypeVar
 from aiohttp import web
 
 from . import _security
-from .stream import BOUNDARY, Stream
+from .stream import BOUNDARY, REMOVAL_DATE, Stream
 
 __all__ = ["MjpegServer", "Server"]
 
@@ -358,6 +358,9 @@ class Server:
             handler_cancellation=True,
             access_log=None,
             shutdown_timeout=_SHUTDOWN_TIMEOUT,  # per runner since aiohttp 3.9 (was per site)
+            # Close connections that send no complete request within 75 s (aiohttp's default is about an hour, which
+            # lets one client exhaust a small board's file descriptors). Stays above common proxy keep-alives (60 s).
+            keepalive_timeout=75,
         )
         await runner.setup()
         try:
@@ -492,7 +495,7 @@ class MjpegServer(Server):
         **kwargs: object,
     ) -> None:
         warnings.warn(
-            "MjpegServer is deprecated and will be removed in a release at least 12 months after 2026; "
+            f"MjpegServer is deprecated and will be removed in the first release on or after {REMOVAL_DATE}; "
             "use Server instead.",
             DeprecationWarning,
             stacklevel=2,
