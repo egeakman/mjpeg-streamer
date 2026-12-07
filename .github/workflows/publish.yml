@@ -53,7 +53,7 @@ jobs:
         run: |
           for python in 3.10 3.15; do
             for dist in dist/*.whl dist/*.tar.gz; do
-              uv run --isolated --no-project --python "$python" --with "$dist" python .github/smoke.py "$VERSION"
+              uv run --isolated --no-project --python "$python" --with "mjpeg-streamer[opencv] @ file://$PWD/$dist" python .github/smoke.py "$VERSION"
             done
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -106,7 +106,7 @@ jobs:
         run: |
           uv venv --python "$PYTHON" .smoke
           # Dependencies from PyPI, only mjpeg-streamer from TestPyPI (TestPyPI's copies of other packages are not trusted).
-          uv pip install --python .smoke -r pyproject.toml
+          uv pip install --python .smoke -r pyproject.toml --extra opencv
           for attempt in 1 2 3 4 5 6 7 8 9 10; do  # a new upload can take a few minutes to appear in the index
             uv pip install --python .smoke --refresh --no-deps --index-url https://test.pypi.org/simple/ "mjpeg-streamer==$VERSION" && break
             if [ "$attempt" = 10 ]; then exit 1; fi

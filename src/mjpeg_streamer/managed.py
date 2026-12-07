@@ -23,8 +23,7 @@ import time
 from typing import TypeVar
 from urllib.parse import urlsplit
 
-import cv2
-
+from ._cv2 import cv2
 from .stream import Stream
 
 __all__ = ["ManagedStream"]

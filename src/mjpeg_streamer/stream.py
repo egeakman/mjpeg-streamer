@@ -29,9 +29,10 @@ from collections.abc import Callable
 from numbers import Real
 from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar, cast
 
-import cv2
 import numpy as np
 import numpy.typing as npt
+
+from ._cv2 import cv2
 
 if TYPE_CHECKING:
     from cv2.typing import MatLike

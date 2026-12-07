@@ -34,9 +34,13 @@ server = Server("localhost", 8080)
 Most programs need no changes. These are the ones you might notice:
 
 - **Python 3.10 or newer.** On 3.6 to 3.9, pip keeps installing `2024.2.8`.
-- **OpenCV comes as `opencv-python-headless`** (no window functions) instead of `opencv-python`. Upgrading leaves both
-  installed, which breaks `cv2`: uninstall both and reinstall one. Keep `opencv-python` if your code calls
-  `cv2.imshow`; the README's "About OpenCV" section has the commands.
+- **mjpeg-streamer no longer installs OpenCV.** `2024.2.8` brought in `opencv-python`; this release brings none
+  unless asked.
+  - Upgrading with pip: nothing to do. pip never removes packages, so `opencv-python` stays.
+  - Upgrading with uv or another tool that makes the environment match a lock file, or installing from scratch
+    (Docker, CI): nothing requires OpenCV any more, so it is removed or never installed. Depend on
+    `"mjpeg-streamer[opencv]"` (adds `opencv-python-headless`), or list the OpenCV package you want yourself. Do
+    the same if your own code imports `cv2`.
 - **`stop()` returns.** It used to raise `GracefulExit` in the calling thread, which usually ended the program. It now
   stops the server, disconnects the viewers and returns, so code after `stop()` runs, and the server can be started
   again.

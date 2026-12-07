@@ -17,42 +17,40 @@ similar tools.
 ## Installation
 
 ```bash
-pip install mjpeg-streamer
+pip install "mjpeg-streamer[opencv]"
 # or, with uv
-uv add mjpeg-streamer
+uv add "mjpeg-streamer[opencv]"
 ```
+
+The `opencv` extra adds `opencv-python-headless`: OpenCV without its window functions, which streaming does not
+need. Keep the quotes; zsh, the default shell on macOS, rejects the command without them.
 
 mjpeg-streamer needs Python 3.10 or newer. On Python 3.6 to 3.9, pip installs `2024.2.8`, the last release for those
 versions, automatically (useful on older boards such as a Jetson Nano with JetPack 4).
 
 ### About OpenCV
 
-OpenCV publishes several packages that all provide the same `cv2` module: `opencv-python`, `opencv-python-headless`,
-and their `-contrib` versions. [OpenCV asks you to install only one of them](https://github.com/opencv/opencv-python#installation-and-usage);
-two at once leave a broken `cv2`.
+OpenCV publishes several pip packages that all provide the same `cv2` module: `opencv-python`,
+`opencv-python-headless` and their `-contrib` versions. [OpenCV asks you to install only one of them](https://github.com/opencv/opencv-python#installation-and-usage);
+two at once leave a broken `cv2`. So mjpeg-streamer does not depend on OpenCV: it uses the one you have, and the
+`opencv` extra is there for when you have none.
 
-- mjpeg-streamer depends on **`opencv-python-headless`**: it has everything streaming needs, no GUI libraries, and
-  works on servers, in Docker and on boards without a display.
-- **Need `cv2.imshow` or other window functions in your own code?** Replace the headless package with the full one:
+| Your setup | Install |
+|---|---|
+| New setup | `pip install "mjpeg-streamer[opencv]"` |
+| OpenCV already installed: any of its pip packages, or a build from your system's packages, conda or your board's vendor | `pip install mjpeg-streamer` |
+| Upgrading from `2024.2.8` with pip, which keeps its `opencv-python` | `pip install -U mjpeg-streamer` |
+| Upgrading from `2024.2.8` with uv or a lock file, which drops it | `uv add "mjpeg-streamer[opencv]"`, or add the OpenCV package you use |
+| New setup, and you want OpenCV to open windows on your screen too | `pip install mjpeg-streamer opencv-python` |
+| Only the command-line tool | `uv tool install "mjpeg-streamer[opencv]"` or `pipx install "mjpeg-streamer[opencv]"` |
 
-  ```bash
-  pip uninstall -y opencv-python-headless && pip install opencv-python
-  ```
-
-  `pip check` then reports `opencv-python-headless` as missing, which is expected; repeat the swap after upgrading
-  mjpeg-streamer.
-- **Upgrading from `2024.2.8`**, which installed `opencv-python`: the upgrade adds `opencv-python-headless` next to
-  it. Uninstall both and reinstall the one you want (`pip uninstall -y opencv-python opencv-python-headless`, then
-  `pip install opencv-python-headless` or `opencv-python`).
-- **OpenCV built for your board** (a Jetson with CUDA or GStreamer, a Raspberry Pi system package): pip's OpenCV
-  would hide it. Install mjpeg-streamer without its dependencies and add the other two yourself:
-
-  ```bash
-  pip install --no-deps mjpeg-streamer && pip install "aiohttp>=3.14" "numpy>=1.24"
-  ```
-
-If `import cv2` fails or `cv2.imshow` says the function is not implemented, check `pip list | grep -i opencv`: more
-than one OpenCV package means you should uninstall them all and reinstall one.
+- An OpenCV installed with your system's package manager is invisible inside a virtual environment, unless the
+  environment was created with `--system-site-packages` (`python -m venv --system-site-packages .venv`, or
+  `uv venv --system-site-packages`).
+- Without any OpenCV, `import mjpeg_streamer` and the `mjpeg-streamer` command stop with a message that gives the
+  install command.
+- If `import cv2` fails or `cv2.imshow` says the function is not implemented, check `pip list | grep -i opencv`: more
+  than one OpenCV package means you should uninstall them all and reinstall one.
 
 ## Command line
 

@@ -592,6 +592,10 @@ dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+
+[package.optional-dependencies]
+opencv = [
     { name = "opencv-python-headless" },
 ]
 
@@ -599,6 +603,7 @@ dependencies = [
 dev = [
     { name = "hypothesis", version = "6.168.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "hypothesis", version = "6.170.32", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "opencv-python-headless" },
     { name = "psutil" },
     { name = "pytest" },
     { name = "pytest-timeout" },
@@ -611,12 +616,14 @@ dev = [
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.14" },
     { name = "numpy", specifier = ">=1.24" },
-    { name = "opencv-python-headless", specifier = ">=4.8.1.78" },
+    { name = "opencv-python-headless", marker = "extra == 'opencv'", specifier = ">=4.8.1.78" },
 ]
+provides-extras = ["opencv"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "hypothesis", specifier = ">=6.100" },
+    { name = "opencv-python-headless", specifier = ">=4.8.1.78" },
     { name = "psutil", specifier = ">=5.9" },
     { name = "pytest", specifier = ">=9" },
     { name = "pytest-timeout", specifier = ">=2.3" },

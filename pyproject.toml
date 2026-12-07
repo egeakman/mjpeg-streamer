@@ -48,8 +48,9 @@ classifiers = [
 dependencies = [
   "aiohttp>=3.14",
   "numpy>=1.24",
-  "opencv-python-headless>=4.8.1.78",
 ]
+# OpenCV is not a dependency: its pip packages all provide cv2 and clash, so users keep the one they have.
+optional-dependencies.opencv = [ "opencv-python-headless>=4.8.1.78" ]
 urls.Homepage = "https://github.com/egeakman/mjpeg-streamer"
 urls.Issues = "https://github.com/egeakman/mjpeg-streamer/issues"
 urls.Releases = "https://github.com/egeakman/mjpeg-streamer/releases"
@@ -58,6 +59,7 @@ scripts.mjpeg-streamer = "mjpeg_streamer.cli:main"
 [dependency-groups]
 dev = [
   "hypothesis>=6.100",
+  "opencv-python-headless>=4.8.1.78",
   "psutil>=5.9",
   "pytest>=9",
   "pytest-timeout>=2.3",
