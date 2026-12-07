@@ -232,7 +232,7 @@ class _Fanout:
         self.viewers = 0
         self.sent = 0  # bytes written by this loop's viewers since the last flush
         self.encode_error_logged = False
-        self.waiter: asyncio.Future[bytes] = loop.create_future()
+        self.waiter: asyncio.Future[bytes | None] = loop.create_future()  # None: delivery stopped
         self.task: asyncio.Task[None] | None = None
         self.new_frame = asyncio.Event()
 
@@ -263,12 +263,11 @@ class _Fanout:
                 waiter, self.waiter = self.waiter, self.loop.create_future()
                 waiter.set_result(part)
                 self.flush()
-        except Exception as exc:
+        except Exception:
             log.exception("Stream %r: frame delivery stopped", self.stream.name)
-            self._fail(exc)
         finally:
             # However the task ends (cancelled when the last viewer leaves, or failed), nobody may be left waiting.
-            self._fail(ConnectionResetError(f"delivery of stream {self.stream.name!r} stopped"))
+            self._stop()
 
     async def _wait_for_turn(self, sent_at: float) -> float:
         """Wait until 1/fps after the last send, rechecking fps so a change applies at once; returns the send time."""
@@ -282,14 +281,19 @@ class _Fanout:
     def wake(self) -> None:
         self.new_frame.set()
 
-    def _fail(self, exc: BaseException) -> None:
+    def _stop(self) -> None:
+        # Resolved with None rather than failed: on Python 3.14.0-3.14.8 and 3.15.0, asyncio logs an error for an
+        # exception in a shielded future whose waiter was cancelled, which is every viewer that just disconnected
+        # (CPython gh-156321).
         if not self.waiter.done():
-            self.waiter.set_exception(exc)
-            self.waiter.exception()  # mark it retrieved: there may be no viewer left to await it
+            self.waiter.set_result(None)
 
     async def next_part(self) -> bytes:
         # shield: a viewer that disconnects must not cancel the future the other viewers share
-        return await asyncio.shield(self.waiter)
+        part = await asyncio.shield(self.waiter)
+        if part is None:
+            raise ConnectionResetError(f"delivery of stream {self.stream.name!r} stopped")
+        return part
 
     def flush(self) -> None:
         if self.sent:
