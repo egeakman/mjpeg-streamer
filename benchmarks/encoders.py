@@ -44,7 +44,7 @@ def opencv(frame: MatLike) -> bytes:
 def encoders() -> dict[str, Callable[[MatLike], bytes]]:
     found: dict[str, Callable[[MatLike], bytes]] = {"opencv " + cv2.__version__: opencv}
     try:
-        import simplejpeg
+        import simplejpeg  # type: ignore[ty:import-not-found]
 
         found["simplejpeg " + simplejpeg.__version__] = lambda f: simplejpeg.encode_jpeg(
             np.ascontiguousarray(f), quality=QUALITY, colorspace="BGR"
@@ -52,7 +52,7 @@ def encoders() -> dict[str, Callable[[MatLike], bytes]]:
     except ImportError as exc:
         print("simplejpeg unavailable:", exc)
     try:
-        from turbojpeg import TurboJPEG
+        from turbojpeg import TurboJPEG  # type: ignore[ty:import-not-found]
 
         tj = TurboJPEG()
         found["PyTurboJPEG"] = lambda f: tj.encode(f, quality=QUALITY)

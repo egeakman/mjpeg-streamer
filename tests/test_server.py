@@ -173,7 +173,7 @@ def test_unsafe_stream_names_are_rejected(name):
 
 def test_stream_name_must_be_a_string():
     with pytest.raises(TypeError):
-        Stream(42)  # ty: ignore[invalid-argument-type]
+        Stream(42)  # type: ignore[ty:invalid-argument-type]
 
 
 def test_index_links_are_relative_and_escaped(running):

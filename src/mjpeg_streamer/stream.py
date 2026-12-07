@@ -474,9 +474,11 @@ class Stream:
         loop = asyncio.get_running_loop()
         with self._lock:
             fanout = self._fanouts.get(loop)
-            new = fanout is None or fanout.task is None or fanout.task.done()
-            if new:
+            if fanout is None or fanout.task is None or fanout.task.done():
                 fanout = self._fanouts[loop] = _Fanout(self, loop)
+                new = True
+            else:
+                new = False
             fanout.viewers += 1
             viewers = sum(f.viewers for f in self._fanouts.values())
         if new:

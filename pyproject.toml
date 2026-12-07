@@ -76,6 +76,7 @@ lint.per-file-ignores."{tests,benchmarks,examples}/**" = [ "ANN" ]
 [tool.pyright]
 venv = ".venv"
 venvPath = "."
+include = [ "benchmarks", "examples", "src", "tests" ]
 
 [tool.ty]
 # ty's recommended approximation of mypy/pyright --strict
@@ -83,7 +84,6 @@ rules.dynamic-function-decorator-return = "error"
 rules.missing-type-argument = "error"
 rules.possibly-unresolved-reference = "warn"
 rules.unsound-return = "error"
-analysis.allowed-unresolved-imports = [ "simplejpeg", "turbojpeg" ]  # optional encoders in benchmarks/encoders.py
 
 [tool.pytest]
 addopts = [ "-ra", "--strict-markers" ]

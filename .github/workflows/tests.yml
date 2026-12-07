@@ -49,6 +49,8 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - run: uv run ty check --error-on-warning
+      - name: pyright, the checker behind VS Code's Pylance
+        run: uv run --with "pyright>=1.1.414" pyright
       - name: Public API is fully typed (what users' editors see)
         run: uv run --with "pyright>=1.1.414" pyright --verifytypes mjpeg_streamer --ignoreexternal
 
