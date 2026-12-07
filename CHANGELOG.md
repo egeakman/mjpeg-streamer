@@ -21,7 +21,8 @@ See [MIGRATION.md](MIGRATION.md) for upgrading.
 - `get_bandwidth()` returns bytes per second actually sent to all viewers over the last second (#24).
 - Before the first frame, viewers get a black picture at the stream's size (320x240 when none is set) instead of a
   240x320 single-channel image.
-- `HEAD` requests to a stream get 405; requests with an invalid `Host` header get 400.
+- `HEAD` requests to a stream get 405. A server that listens only on localhost answers requests for other host
+  names with 403, and any server answers a malformed `Host` header with 400.
 - The library logs through `logging` instead of printing.
 
 ### Deprecated (removed in the first release on or after 2028-01-01)
@@ -46,7 +47,8 @@ See [MIGRATION.md](MIGRATION.md) for upgrading.
   `size`, `quality` and `fps` settable while streaming.
 - CLI options `--mode`, `--grace`, `--loop`, `--auth` (or `MJPEG_STREAMER_AUTH`), `--tls-cert`, `--tls-key`,
   `--log-level` and `--version`.
-- Type hints (`py.typed`) and a test suite that needs no camera.
+- Complete type hints (`py.typed`), checked with ty and `pyright --verifytypes`, and a test suite that needs no
+  camera.
 
 ### Fixed
 
@@ -54,13 +56,13 @@ See [MIGRATION.md](MIGRATION.md) for upgrading.
 - Viewers receive the stream's full frame rate; before, each viewer drifted below it.
 - No stutter from cameras slower than the stream's fps (common in dim light): each frame is sent as it arrives, at
   most `fps` times a second, instead of on a fixed clock that held some frames for two ticks. An unchanged frame is
-  re-sent once a second instead of `fps` times. Latency at 640x480 dropped from about 12-16 ms to 8-10 ms.
+  re-sent once a second instead of `fps` times.
 - Capture happens on its own thread, apart from the server (#17).
 - The index page links work from any address (relative links; thanks to the author of #30).
 - Disconnecting viewers no longer log errors.
-- The CLI keeps the order of sources, does not spin the CPU while idle, exits with status 0 on Ctrl+C after releasing
-  every source, and leaves passwords and query strings out of stream names, the page and its log. Sources that
-  would share a stream name get `_2`, `_3` instead of stopping the CLI.
+- The CLI keeps the order of sources, does not spin the CPU while idle, exits with status 0 on Ctrl+C or SIGTERM
+  (Docker, systemd) after releasing every source, and leaves passwords and query strings out of stream names, the
+  page and its log. Sources that would share a stream name get `_2`, `_3` instead of stopping the CLI.
 
 ### Removed
 
@@ -68,13 +70,14 @@ See [MIGRATION.md](MIGRATION.md) for upgrading.
 
 ### Performance
 
-640x480 at quality 50 and 30 fps, same machine and benchmark (`benchmarks/bench.py`):
+640x480 at quality 50 and 30 fps, both versions run back to back on one machine (M4, Python 3.15, OpenCV 5.1) with
+`benchmarks/bench.py`:
 
 | Viewers | 2024.2.8 fps | Now fps | 2024.2.8 CPU | Now CPU | 2024.2.8 latency p95 | Now latency p95 |
 |---|---|---|---|---|---|---|
-| 1 | 26.9 | 30.1 | 13% | 14% | 35 ms | 15 ms |
-| 5 | 27.1 | 30.1 | 40% | 16% | 33 ms | 16 ms |
-| 20 | 28.3 | 30.1 | 69% | 18% | 33 ms | 18 ms |
+| 1 | 26.7 | 30.2 | 14% | 16% | 36 ms | 14 ms |
+| 5 | 26.8 | 30.1 | 51% | 19% | 36 ms | 21 ms |
+| 20 | 28.2 | 30.1 | 73% | 20% | 34 ms | 16 ms |
 
 At 20 viewers the server uses about a quarter of the CPU and every viewer gets the full frame rate. 1280x720 at
 quality 80 and 1920x1080 at quality 95 also hold 30 fps with 20 viewers. With nobody watching, the on-demand modes use
