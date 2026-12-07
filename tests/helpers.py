@@ -3,17 +3,27 @@
 import http.client
 import socket
 import time
+from typing import TypedDict
 
 import cv2
 import numpy as np
+import numpy.typing as npt
 
 BOUNDARY = b"--image-boundary"
+
+
+class Part(TypedDict):
+    header: bytes  # raw header bytes, boundary line included
+    headers: dict[str, str]  # lower-cased names
+    body: bytes
+    gap: bytes  # everything between the end of the body and the next boundary
 
 
 def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+        port: int = sock.getsockname()[1]
+        return port
 
 
 def wait_for_port(port: int, timeout: float = 10.0) -> None:
@@ -27,14 +37,14 @@ def wait_for_port(port: int, timeout: float = 10.0) -> None:
     raise TimeoutError(f"nothing is listening on port {port}")
 
 
-def solid(width: int, height: int, bgr: tuple[int, int, int]) -> np.ndarray:
+def solid(width: int, height: int, bgr: tuple[int, int, int]) -> npt.NDArray[np.uint8]:
     return np.full((height, width, 3), bgr, dtype=np.uint8)
 
 
-def decode(jpeg: bytes) -> np.ndarray:
+def decode(jpeg: bytes) -> npt.NDArray[np.uint8]:
     image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_UNCHANGED)
     assert image is not None, "part body is not a decodable image"
-    return image
+    return np.asarray(image, dtype=np.uint8)
 
 
 class Viewer:
@@ -52,11 +62,7 @@ class Viewer:
             raise EOFError("stream ended")
         self.buffer += chunk
 
-    def next_part(self) -> dict:
-        """Return {"header": raw header bytes, "headers": {lower-name: value}, "body": bytes, "gap": bytes}.
-
-        "gap" is everything between the end of the body and the next boundary.
-        """
+    def next_part(self) -> Part:
         while BOUNDARY not in self.buffer:
             self._fill()
         start = self.buffer.index(BOUNDARY)
@@ -64,7 +70,7 @@ class Viewer:
             self._fill()
         header_end = self.buffer.index(b"\r\n\r\n", start) + 4
         header = self.buffer[start:header_end]
-        headers = {}
+        headers: dict[str, str] = {}
         for line in header.split(b"\r\n")[1:]:
             if b":" in line:
                 key, value = line.split(b":", 1)

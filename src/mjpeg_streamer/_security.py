@@ -13,11 +13,10 @@ import base64
 import binascii
 import hmac
 import ipaddress
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Iterable
 
 from aiohttp import web
-
-Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
+from aiohttp.typedefs import Handler, Middleware
 
 LOOPBACK_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -57,9 +56,12 @@ def default_allowed_hosts(bind_hosts: Iterable[str]) -> frozenset[str] | None:
 def check_auth(auth: object) -> tuple[bytes, bytes] | None:
     if auth is None:
         return None
-    if not isinstance(auth, (tuple, list)) or len(auth) != 2 or not all(isinstance(v, str) for v in auth):
-        raise TypeError("auth must be None or a (username, password) pair of strings")
+    error = TypeError("auth must be None or a (username, password) pair of strings")
+    if not isinstance(auth, (tuple, list)) or len(auth) != 2:
+        raise error
     username, password = auth
+    if not isinstance(username, str) or not isinstance(password, str):
+        raise error
     if not username or ":" in username:
         raise ValueError("auth username must be non-empty and contain no ':'")
     if not password:
@@ -67,8 +69,8 @@ def check_auth(auth: object) -> tuple[bytes, bytes] | None:
     return username.encode(), password.encode()
 
 
-def middlewares(*, allowed_hosts: frozenset[str] | None, auth: tuple[bytes, bytes] | None) -> list:
-    result = []
+def middlewares(*, allowed_hosts: frozenset[str] | None, auth: tuple[bytes, bytes] | None) -> list[Middleware]:
+    result: list[Middleware] = []
     if allowed_hosts is not None:
 
         @web.middleware

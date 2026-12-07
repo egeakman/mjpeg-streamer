@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -28,7 +29,7 @@ BOUNDARY = b"--image-boundary"
 
 
 def make_video(path: Path, width: int, height: int, seconds: int = 10, fps: int = 30) -> None:
-    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, (width, height))
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter.fourcc(*"MJPG"), fps, (width, height))
     rng = np.random.default_rng(0)
     y, x = np.mgrid[0:height, 0:width]
     for i in range(seconds * fps):
@@ -52,7 +53,8 @@ def serve(args: argparse.Namespace) -> None:
 def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+        port: int = sock.getsockname()[1]
+        return port
 
 
 def wait_for_port(port: int) -> None:
@@ -73,7 +75,7 @@ def cpu_over(proc: psutil.Process, seconds: float) -> float:
     return 100 * ((end.user + end.system) - (start.user + start.system)) / (time.monotonic() - t0)
 
 
-def watch(port: int, seconds: float, out: dict, placeholder: bytes = b"") -> None:
+def watch(port: int, seconds: float, out: dict[str, Any], placeholder: bytes = b"") -> None:
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     started = time.monotonic()
     conn.request("GET", "/bench")
@@ -102,7 +104,7 @@ def watch(port: int, seconds: float, out: dict, placeholder: bytes = b"") -> Non
     out.update(frames=frames, first=first, elapsed=time.monotonic() - started)
 
 
-def run_mode(mode: str, video: Path, size: str, quality: int) -> dict:
+def run_mode(mode: str, video: Path, size: str, quality: int) -> dict[str, Any]:
     from mjpeg_streamer import Stream
 
     width, height = (int(v) for v in size.split("x"))
@@ -132,7 +134,7 @@ def run_mode(mode: str, video: Path, size: str, quality: int) -> dict:
         proc = psutil.Process(server.pid)
         time.sleep(1.5)  # let start-up settle (and full-on-demand stay closed)
         result = {"mode": mode, "idle_cpu": cpu_over(proc, 3.0)}
-        first: dict = {}
+        first: dict[str, Any] = {}
         watch(port, 3.0, first, placeholder)
         result["first_frame_ms"] = 1000 * first["first"] if first.get("first") is not None else None
         time.sleep(1.5)  # full-on-demand: past the 1 s grace, so the next viewer starts cold again

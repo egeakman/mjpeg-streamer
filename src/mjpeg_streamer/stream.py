@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import contextlib
+import functools
 import logging
 import os
 import queue
@@ -24,14 +25,23 @@ import threading
 import time
 import warnings
 from collections import deque
+from collections.abc import Callable
 from numbers import Real
+from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar, cast
 
 import cv2
 import numpy as np
+import numpy.typing as npt
+
+if TYPE_CHECKING:
+    from cv2.typing import MatLike
 
 __all__ = ["Stream"]
 
-log = logging.getLogger(__name__)
+log: logging.Logger = logging.getLogger(__name__)
+
+_T = TypeVar("_T")
+_Image: TypeAlias = npt.NDArray[np.uint8]
 
 BOUNDARY = "image-boundary"
 _PART_HEADER = b"--" + BOUNDARY.encode() + b"\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n"
@@ -49,26 +59,29 @@ class _EncoderPool:
     """
 
     def __init__(self, workers: int) -> None:
-        self._queue: queue.SimpleQueue = queue.SimpleQueue()
+        self._jobs: queue.SimpleQueue[Callable[[], None]] = queue.SimpleQueue()
         for i in range(workers):
             threading.Thread(target=self._work, name=f"mjpeg-encode-{i}", daemon=True).start()
 
-    def submit(self, fn, *args) -> concurrent.futures.Future:
-        future: concurrent.futures.Future = concurrent.futures.Future()
-        self._queue.put((future, fn, args))
-        return future
+    def submit(self, fn: Callable[[], _T]) -> concurrent.futures.Future[_T]:
+        future: concurrent.futures.Future[_T] = concurrent.futures.Future()
 
-    def _work(self) -> None:
-        while True:
-            future, fn, args = self._queue.get()
+        def job() -> None:
             if not future.set_running_or_notify_cancel():
-                continue
+                return
             try:
-                result = fn(*args)
+                result = fn()
             except BaseException as exc:  # delivered to whoever awaits the future
                 future.set_exception(exc)
             else:
                 future.set_result(result)
+
+        self._jobs.put(job)
+        return future
+
+    def _work(self) -> None:
+        while True:
+            self._jobs.get()()
 
 
 _pool: _EncoderPool | None = None
@@ -149,17 +162,17 @@ def _check_fps(fps: object) -> float:
     return value
 
 
-def _check_frame(frame: object) -> np.ndarray:
+def _check_frame(frame: object) -> _Image:
     if not isinstance(frame, np.ndarray):
         raise TypeError(f"frame must be a numpy array, got {type(frame).__name__}")
     if frame.size == 0 or frame.ndim not in (2, 3) or (frame.ndim == 3 and frame.shape[2] not in (1, 3, 4)):
         raise ValueError(f"frame must be a non-empty HxW, HxWx1, HxWx3 or HxWx4 image, got shape {frame.shape}")
     if frame.dtype != np.uint8:
         raise ValueError(f"frame must have dtype uint8, got {frame.dtype}")
-    return frame
+    return cast("_Image", frame)
 
 
-def _jpeg_part(frame: np.ndarray, quality: int) -> bytes | None:
+def _jpeg_part(frame: MatLike, quality: int) -> bytes | None:
     """The frame as a complete multipart part, or None if OpenCV could not encode it."""
     try:
         ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
@@ -297,13 +310,13 @@ class Stream:
     """
 
     def __init__(self, name: str, size: tuple[int, int] | None = None, quality: int = 50, fps: float = 30) -> None:
-        self.name = _check_name(name)
+        self.name: str = _check_name(name)
         self._lock = threading.Lock()
         self._size = _check_size(size)
         self._quality = _check_quality(quality)
         self._fps = _check_fps(fps)
         self._params = 0  # bumped whenever size or quality changes, so cached JPEGs are re-encoded
-        self._frame: np.ndarray | None = None
+        self._frame: _Image | None = None
         self._frame_seq = 0  # 0 means "no frame yet": the placeholder is served
         self._part: bytes | None = None  # cached multipart part for _part_key
         self._part_key: tuple[int, int] | None = None  # (frame_seq, params)
@@ -347,7 +360,7 @@ class Stream:
 
     # Producer side ----------------------------------------------------------------------------------------------
 
-    def set_frame(self, frame: np.ndarray) -> None:
+    def set_frame(self, frame: npt.NDArray[Any]) -> None:
         """Make `frame` the stream's latest frame. Safe to call from any thread.
 
         The array is used as is, without a copy: do not modify it afterwards.
@@ -361,7 +374,7 @@ class Stream:
             with contextlib.suppress(RuntimeError):  # that loop has closed
                 fanout.loop.call_soon_threadsafe(fanout.wake)
 
-    def latest_frame(self) -> np.ndarray:
+    def latest_frame(self) -> npt.NDArray[np.uint8]:
         """The latest frame, or the black placeholder if none was set yet."""
         with self._lock:
             frame, size = self._frame, self._size
@@ -383,12 +396,12 @@ class Stream:
 
     # Deprecated (2024.2.8 API) ------------------------------------------------------------------------------------
 
-    async def get_frame(self) -> np.ndarray:
+    async def get_frame(self) -> npt.NDArray[np.uint8]:
         """Deprecated: use `latest_frame()`."""
         _deprecated("get_frame", "latest_frame")
         return self.latest_frame()
 
-    async def get_frame_processed(self) -> np.ndarray:
+    async def get_frame_processed(self) -> npt.NDArray[np.uint8]:
         """Deprecated: use `latest_jpeg()`. Returns the JPEG bytes as a uint8 array, as 2024.2.8 did."""
         _deprecated("get_frame_processed", "latest_jpeg")
         part = await self._next_part()
@@ -416,15 +429,13 @@ class Stream:
                 future = self._pending
             else:
                 frame, size, quality = self._frame, self._size, self._quality
-                future = pool.submit(self._encode, key, frame, size, quality)
+                future = pool.submit(functools.partial(self._encode, key, frame, size, quality))
                 self._pending, self._pending_key = future, key
         # shield: cancelling one caller (a viewer leaving, a server stopping) must not cancel the encode that
         # callers on other loops share
         return await asyncio.shield(asyncio.wrap_future(future))
 
-    def _encode(
-        self, key: tuple[int, int], frame: np.ndarray | None, size: tuple[int, int] | None, quality: int
-    ) -> bytes:
+    def _encode(self, key: tuple[int, int], frame: _Image | None, size: tuple[int, int] | None, quality: int) -> bytes:
         try:
             return self._encode_part(key, frame, size, quality)
         finally:
@@ -433,14 +444,13 @@ class Stream:
                     self._pending, self._pending_key = None, None
 
     def _encode_part(
-        self, key: tuple[int, int], frame: np.ndarray | None, size: tuple[int, int] | None, quality: int
+        self, key: tuple[int, int], frame: _Image | None, size: tuple[int, int] | None, quality: int
     ) -> bytes:
-        if frame is None:
-            frame = self._placeholder(size)
-        target = size or (frame.shape[1], frame.shape[0])
-        if (frame.shape[1], frame.shape[0]) != target:
-            frame = cv2.resize(frame, target)
-        part = _jpeg_part(frame, quality)
+        image: MatLike = frame if frame is not None else self._placeholder(size)
+        target = size or (image.shape[1], image.shape[0])
+        if (image.shape[1], image.shape[0]) != target:
+            image = cv2.resize(image, target)
+        part = _jpeg_part(image, quality)
         if part is not None:
             with self._lock:
                 if self._part_key is None or key >= self._part_key:
@@ -493,7 +503,7 @@ class Stream:
             return sum(f.viewers for f in self._fanouts.values())
 
     @staticmethod
-    def _placeholder(size: tuple[int, int] | None) -> np.ndarray:
+    def _placeholder(size: tuple[int, int] | None) -> _Image:
         width, height = size or _PLACEHOLDER_SIZE
         return np.zeros((height, width, 3), dtype=np.uint8)
 

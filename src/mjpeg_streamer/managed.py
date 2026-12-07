@@ -29,7 +29,7 @@ from .stream import Stream
 
 __all__ = ["ManagedStream"]
 
-log = logging.getLogger(__name__)
+log: logging.Logger = logging.getLogger(__name__)
 
 _M = TypeVar("_M", bound="ManagedStream")
 

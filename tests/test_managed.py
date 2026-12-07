@@ -3,6 +3,8 @@
 import logging
 import threading
 import time
+from collections.abc import Callable
+from typing import Any
 
 import cv2
 import numpy as np
@@ -16,7 +18,7 @@ from tests.helpers import Viewer
 class FakeCapture:
     """Stands in for cv2.VideoCapture: counts opens, reads, grabs and releases; no camera needed."""
 
-    def __init__(self, behaviour: dict) -> None:
+    def __init__(self, behaviour: dict[str, Any]) -> None:
         self.behaviour = behaviour
         self.reads = 0
         self.grabs = 0
@@ -24,7 +26,7 @@ class FakeCapture:
         self.props: dict[int, float] = {}
 
     def isOpened(self) -> bool:
-        return self.behaviour.get("open_ok", True)
+        return bool(self.behaviour.get("open_ok", True))
 
     def read(self):
         time.sleep(0.005)  # a camera delivering about 200 frames per second
@@ -51,7 +53,7 @@ class FakeCapture:
 @pytest.fixture
 def fake_cv2(monkeypatch):
     opened: list[FakeCapture] = []
-    behaviour: dict = {}
+    behaviour: dict[str, Any] = {}
 
     def video_capture(source):
         capture = FakeCapture(behaviour)
@@ -62,13 +64,13 @@ def fake_cv2(monkeypatch):
     return opened, behaviour
 
 
-def wait_for(condition, timeout: float = 3.0) -> bool:
+def wait_for(condition: Callable[[], object], timeout: float = 3.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if condition():
             return True
         time.sleep(0.01)
-    return condition()
+    return bool(condition())
 
 
 def total_reads(opened) -> int:
@@ -231,6 +233,7 @@ def test_stop_is_prompt_while_idle(fake_cv2):
     begin = time.monotonic()
     stream.stop()
     assert time.monotonic() - begin < 0.5
+    assert stream._capture is not None
     assert not stream._capture.is_alive()
 
 
@@ -255,7 +258,7 @@ def test_invalid_arguments(kwargs, error):
 
 
 def write_video(path, frames: int, fps: float) -> str:
-    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, (64, 48))
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter.fourcc(*"MJPG"), fps, (64, 48))
     assert writer.isOpened()
     for i in range(frames):
         writer.write(np.full((48, 64, 3), (i * 9) % 255, np.uint8))
@@ -324,5 +327,6 @@ def test_viewer_hook_runs_outside_the_stream_lock():
 
 def test_capture_threads_are_daemons(fake_cv2):
     with ManagedStream("cam", 0) as stream:
+        assert stream._capture is not None
         assert stream._capture.daemon
         assert any(t is stream._capture for t in threading.enumerate())

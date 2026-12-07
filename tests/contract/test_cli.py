@@ -35,7 +35,7 @@ main()
 
 
 def write_video(path, frames: int = 15) -> None:
-    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 15, (64, 48))
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter.fourcc(*"MJPG"), 15, (64, 48))
     assert writer.isOpened(), "OpenCV cannot write MJPG/AVI here"
     for i in range(frames):
         writer.write(np.full((48, 64, 3), (i * 15) % 255, np.uint8))
@@ -56,7 +56,7 @@ def run_cli(cwd, *args):
     return proc, port
 
 
-def stop(proc) -> str:
+def stop(proc: subprocess.Popen[str]) -> str:
     proc.kill()
     out, _ = proc.communicate(timeout=10)
     return out

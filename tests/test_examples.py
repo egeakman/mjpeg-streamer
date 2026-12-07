@@ -25,7 +25,10 @@ EXAMPLES = sorted((Path(__file__).parent.parent / "examples").glob("*.py"))
 
 
 class FakeCamera:
-    on_main_thread_frames = None  # called with the frame count when the example's own loop reads (main thread)
+    @staticmethod
+    def on_main_thread_frames(frames: int) -> bool:
+        """Called with the frame count when the example's own loop reads (main thread); each test replaces it."""
+        return True
 
     def __init__(self, source) -> None:
         self.frames = 0

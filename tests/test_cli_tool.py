@@ -79,7 +79,7 @@ def run_cli(cwd, *args, env=None):
 
 
 def write_video(path, frames: int = 30, fps: float = 15) -> None:
-    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, (64, 48))
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter.fourcc(*"MJPG"), fps, (64, 48))
     for i in range(frames):
         writer.write(np.full((48, 64, 3), i % 255, np.uint8))
     writer.release()

@@ -30,7 +30,7 @@ from .stream import BOUNDARY, REMOVAL_DATE, Stream
 
 __all__ = ["MjpegServer", "Server"]
 
-log = logging.getLogger(__name__)
+log: logging.Logger = logging.getLogger(__name__)
 
 _S = TypeVar("_S", bound="Server")
 
@@ -86,7 +86,7 @@ class _Run:
         self.stop_event: asyncio.Event | None = None  # (lock)
         self.stop_requested = False  # (lock)
         self.port: int | None = None  # (lock) set once every address is listening
-        self.viewers: dict[Stream, set[asyncio.Task]] = {}  # this run's loop thread only
+        self.viewers: dict[Stream, set[asyncio.Task[object]]] = {}  # this run's loop thread only
 
     def request_stop(self) -> None:
         """Ask the run to stop; call with the server's lock held."""
@@ -422,11 +422,31 @@ class Server:
 class MjpegServer(Server):
     """Deprecated name of `Server`."""
 
-    def __init__(self, host: str | Sequence[str] = "localhost", port: int = 8080, **kwargs: object) -> None:
+    def __init__(
+        self,
+        host: str | Sequence[str] = "localhost",
+        port: int = 8080,
+        *,
+        max_viewers: int = 256,
+        max_viewers_per_stream: int = 64,
+        write_timeout: float | None = 10.0,
+        auth: tuple[str, str] | None = None,
+        allowed_hosts: Sequence[str] | None = None,
+        ssl_context: ssl.SSLContext | None = None,
+    ) -> None:
         warnings.warn(
             f"MjpegServer is deprecated and will be removed in the first release on or after {REMOVAL_DATE}; "
             "use Server instead.",
             DeprecationWarning,
             stacklevel=2,
         )
-        super().__init__(host, port, **kwargs)  # type: ignore[arg-type]
+        super().__init__(
+            host,
+            port,
+            max_viewers=max_viewers,
+            max_viewers_per_stream=max_viewers_per_stream,
+            write_timeout=write_timeout,
+            auth=auth,
+            allowed_hosts=allowed_hosts,
+            ssl_context=ssl_context,
+        )

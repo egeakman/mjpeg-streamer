@@ -21,7 +21,7 @@ def streaming(name: str = "cam", **kwargs) -> Stream:
     return stream
 
 
-def get(port: int, path: str, headers: dict | None = None, host: str = "127.0.0.1"):
+def get(port: int, path: str, headers: dict[str, str] | None = None, host: str = "127.0.0.1"):
     conn = http.client.HTTPConnection(host, port, timeout=5)
     conn.request("GET", path, headers=headers or {})
     return conn.getresponse()
@@ -102,7 +102,7 @@ def test_explicit_allowed_hosts():
 # Basic auth ---------------------------------------------------------------------------------------------------
 
 
-def _basic(user: str, password: str) -> dict:
+def _basic(user: str, password: str) -> dict[str, str]:
     return {"Authorization": "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()}
 
 

@@ -20,7 +20,7 @@ def streaming(name: str = "cam", **kwargs) -> Stream:
     return stream
 
 
-def get(port: int, path: str, headers: dict | None = None) -> http.client.HTTPResponse:
+def get(port: int, path: str, headers: dict[str, str] | None = None) -> http.client.HTTPResponse:
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     conn.request("GET", path, headers=headers or {})
     return conn.getresponse()
@@ -173,7 +173,7 @@ def test_unsafe_stream_names_are_rejected(name):
 
 def test_stream_name_must_be_a_string():
     with pytest.raises(TypeError):
-        Stream(42)
+        Stream(42)  # ty: ignore[invalid-argument-type]
 
 
 def test_index_links_are_relative_and_escaped(running):
@@ -399,4 +399,5 @@ def test_rejected_viewer_leaves_no_registry_entry():
         holding = Viewer(server.port, "/a")
         holding.next_part()
         assert get(server.port, "/b").status == 503
+        assert server._run is not None
         assert [s.name for s in server._run.viewers] == ["a"]

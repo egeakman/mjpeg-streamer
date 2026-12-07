@@ -23,6 +23,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -38,7 +39,8 @@ HERE = Path(__file__).resolve().parent
 def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+        port: int = sock.getsockname()[1]
+        return port
 
 
 def wait_for_port(port: int, timeout: float = 15.0) -> None:
@@ -104,7 +106,7 @@ def view(port: int, until: float, stats: ViewerStats) -> None:
     conn.close()
 
 
-def run_case(viewers: int, seconds: float, warmup: float, fps: int, size: str, quality: int) -> dict:
+def run_case(viewers: int, seconds: float, warmup: float, fps: int, size: str, quality: int) -> dict[str, Any]:
     port = free_port()
     server = subprocess.Popen(
         [

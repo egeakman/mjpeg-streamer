@@ -25,7 +25,7 @@ def lan_address() -> str | None:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         try:
             sock.connect(("192.0.2.1", 9))  # TEST-NET-1: never routed
-            address = sock.getsockname()[0]
+            address: str = sock.getsockname()[0]
         except OSError:
             return None
     return None if address.startswith("127.") else address

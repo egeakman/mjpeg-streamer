@@ -21,7 +21,7 @@ class _EncodeCounter:
     """Counts encodes per stream name, so streams left running by earlier tests are not counted."""
 
     def __init__(self):
-        self.by_stream = {}
+        self.by_stream: dict[str, int] = {}
 
     def of(self, stream_name: str) -> int:
         return self.by_stream.get(stream_name, 0)
@@ -223,8 +223,9 @@ def test_slow_camera_frames_are_evenly_spaced(serve, viewer):
     assert max(gaps) < limit, f"a gap of {max(gaps) * 1000:.0f} ms between new frames: one was held for a tick"
 
 
-@pytest.mark.skipif(sys.version_info < (3, 12), reason="eager_task_factory is new in 3.12")
 def test_join_does_not_deadlock_under_an_eager_task_factory(monkeypatch):
+    if sys.version_info < (3, 12):
+        pytest.skip("eager_task_factory is new in 3.12")
     original_init = stream_module._Fanout.__init__
 
     def ready_at_once(self, *args, **kwargs):
@@ -237,7 +238,7 @@ def test_join_does_not_deadlock_under_an_eager_task_factory(monkeypatch):
     done = threading.Event()
 
     async def scenario():
-        asyncio.get_running_loop().set_task_factory(asyncio.eager_task_factory)
+        asyncio.get_running_loop().set_task_factory(asyncio.eager_task_factory)  # novermin: skipped before 3.12
         fanout = stream._join()
         await asyncio.sleep(0.05)
         stream._leave(fanout)
@@ -353,7 +354,7 @@ def test_failed_encode_skips_the_frame(serve, viewer, monkeypatch, caplog):
 def test_placeholder_is_black_at_the_stream_size(size, shape):
     image = decode(Stream("cam", size=size).latest_jpeg())
     assert image.shape[:2] == shape
-    assert image.max() < 10
+    assert np.max(image) < 10
 
 
 # Bandwidth ----------------------------------------------------------------------------------------------------------
@@ -459,7 +460,7 @@ def test_viewer_leaving_one_server_does_not_affect_another(viewer):
         stream.set_frame(solid(64, 48, (0, 0, 255)))
         stay.next_part()
     stream.set_frame(solid(64, 48, (255, 0, 0)))
-    assert any(decode(stay.next_part()["body"]).mean(axis=(0, 1)).argmax() == 0 for _ in range(30)), (
+    assert any(np.argmax(decode(stay.next_part()["body"]).mean(axis=(0, 1))) == 0 for _ in range(30)), (
         "the remaining viewer still gets new frames"
     )
     late = viewer(port_a, "/cam")
@@ -534,6 +535,7 @@ def test_no_delivery_task_outlives_its_viewers():
                     await asyncio.sleep(0)
                 stream._leave(fanout)
                 await asyncio.sleep(0.005)
+                assert fanout.task is not None
                 if not fanout.task.done():
                     leaked += 1
                     fanout.task.cancel()
