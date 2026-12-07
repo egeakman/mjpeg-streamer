@@ -58,15 +58,20 @@ scripts.mjpeg-streamer = "mjpeg_streamer.cli:main"
 
 [dependency-groups]
 dev = [
+  { include-group = "test" },
   "hypothesis>=6.100",
   "opencv-python-headless>=4.8.1.78",
   "psutil>=5.9",
-  "pytest>=9",
-  "pytest-timeout>=2.3",
-  "pytest-xdist>=3.8",
+  "pyright>=1.1.414",
   "ruff>=0.14",
   "ty>=1.2",
   "types-psutil>=7.2",
+]
+# pytest and the plugins its config needs, without OpenCV: CI runs the contract tests against 2024.2.8 with these
+test = [
+  "pytest>=9",
+  "pytest-timeout>=2.3",
+  "pytest-xdist>=3.8",
 ]
 
 [tool.ruff]
