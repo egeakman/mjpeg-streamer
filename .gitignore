@@ -4,6 +4,7 @@ dist/
 build/
 *.exe
 *.spec
+.hypothesis/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
