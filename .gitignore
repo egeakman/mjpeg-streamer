@@ -9,3 +9,4 @@ build/
 .ruff_cache/
 .claude/
 .venv/
+.DS_Store
