@@ -63,6 +63,7 @@ dev = [
   "psutil>=5.9",
   "pytest>=9",
   "pytest-timeout>=2.3",
+  "pytest-xdist>=3.8",
   "ruff>=0.14",
   "ty>=1.2",
   "types-psutil>=7.2",
@@ -86,7 +87,7 @@ rules.possibly-unresolved-reference = "warn"
 rules.unsound-return = "error"
 
 [tool.pytest]
-addopts = [ "-ra", "--strict-markers" ]
+addopts = [ "-ra", "--strict-markers", "--numprocesses=auto" ]
 markers = [
   "cli: runs the mjpeg-streamer command in a subprocess",
   "contract: Behavior Contract test; must also pass against the 2024.2.8 release (CI baseline job)",

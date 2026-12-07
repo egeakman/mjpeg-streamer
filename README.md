@@ -235,7 +235,7 @@ Old code keeps working: `MjpegServer`, `get_frame()` and `get_frame_processed()`
 
 ```bash
 uv sync                       # Python environment with the dev tools
-uv run pytest                 # tests; no camera needed
+uv run pytest                 # tests in parallel; no camera needed (-n 0 runs them one by one)
 pre-commit run --all-files    # ruff and the other checks
 uv run python benchmarks/bench.py --viewers 1 5 20   # fps, latency and CPU per viewer count
 ```
