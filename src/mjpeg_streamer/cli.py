@@ -7,6 +7,7 @@ import hashlib
 import logging
 import os
 import re
+import signal
 import ssl
 import sys
 import threading
@@ -150,6 +151,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     for stream in streams:
         server.add_stream(stream)
 
+    # Docker and systemd stop services with SIGTERM: shut down as on Ctrl+C. Without a handler, a process that runs
+    # as PID 1 in a container ignores SIGTERM, and `docker stop` kills it after a timeout.
+    on_main_thread = threading.current_thread() is threading.main_thread()  # signal.signal() works only there
+    previous_handler = signal.signal(signal.SIGTERM, signal.default_int_handler) if on_main_thread else None
     done = threading.Event()
     try:
         for stream in streams:
@@ -167,10 +172,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:
         print()
     finally:
+        if on_main_thread:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a repeated SIGTERM must not cut the cleanup short
         server.stop()
-        for stream in streams:
-            stream.stop()
+        _stop_all(streams)
+        if on_main_thread:
+            signal.signal(signal.SIGTERM, previous_handler if previous_handler is not None else signal.SIG_DFL)
     return 0
+
+
+def _stop_all(streams: Sequence[ManagedStream]) -> None:
+    """Stop the streams in parallel: each stop() can wait up to 5 s for a stuck source, and Docker kills a process
+    10 s after SIGTERM."""
+    stoppers = [threading.Thread(target=stream.stop, name=f"mjpeg-stop:{stream.name}") for stream in streams]
+    for stopper in stoppers:
+        stopper.start()
+    for stopper in stoppers:
+        stopper.join()
 
 
 if __name__ == "__main__":

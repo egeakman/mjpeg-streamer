@@ -12,7 +12,8 @@ import numpy as np
 import psutil
 import pytest
 
-from mjpeg_streamer.cli import parse_source, stream_name, unique_names
+from mjpeg_streamer import ManagedStream
+from mjpeg_streamer.cli import _stop_all, parse_source, stream_name, unique_names
 from mjpeg_streamer.managed import safe_source
 from tests.helpers import free_port, wait_for_port
 
@@ -127,12 +128,13 @@ def test_sources_keep_their_order(tmp_path):
     assert out.index("source_b_avi") < out.index("source_a_avi")
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="SIGINT is not how Ctrl+C reaches a process on Windows")
-def test_ctrl_c_exits_cleanly(tmp_path):
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows does not stop processes with these signals")
+@pytest.mark.parametrize("stop_signal", [signal.SIGINT, signal.SIGTERM], ids=["ctrl-c", "sigterm"])
+def test_stop_signal_exits_cleanly(tmp_path, stop_signal):
     write_video(tmp_path / "clip.avi")
     proc, port = run_cli(tmp_path, "-s", "clip.avi", "--loop")
     wait_for_port(port)
-    proc.send_signal(signal.SIGINT)
+    proc.send_signal(stop_signal)
     _, err = proc.communicate(timeout=10)
     assert proc.returncode == 0, err
     assert "Traceback" not in err
@@ -151,3 +153,13 @@ def test_idle_cli_does_not_spin(tmp_path):
         proc.terminate()
         proc.communicate(timeout=10)
     assert cpu < 5.0, f"the CLI used {cpu:.1f}% CPU with nobody watching"
+
+
+def test_streams_stop_in_parallel():
+    class SlowToStop(ManagedStream):  # like a source stuck in a read; stop() waits for it
+        def stop(self, timeout: float = 5.0) -> None:
+            time.sleep(0.5)
+
+    begin = time.monotonic()
+    _stop_all([SlowToStop(f"cam{i}", i) for i in range(3)])
+    assert time.monotonic() - begin < 1.2, "one stuck source must not delay the others' release"
