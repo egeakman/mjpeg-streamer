@@ -22,20 +22,11 @@ _MAX_NAME = 64
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="mjpeg-streamer",
-        description="Serve cameras, video files and network streams as MJPEG over HTTP.",
+        prog="mjpeg-streamer", description="Serve cameras, video files and network streams as MJPEG over HTTP."
     )
-    parser.add_argument(
-        "--host",
-        action="append",
-        help="Address to listen on (repeatable; default localhost)",
-    )
-    parser.add_argument(
-        "--port", type=int, default=8080, help="Port to listen on (default 8080)"
-    )
-    parser.add_argument(
-        "--prefix", type=str, default="source", help="Name prefix for the streams"
-    )
+    parser.add_argument("--host", action="append", help="Address to listen on (repeatable; default localhost)")
+    parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default 8080)")
+    parser.add_argument("--prefix", type=str, default="source", help="Name prefix for the streams")
     parser.add_argument(
         "--source",
         "-s",
@@ -43,25 +34,12 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="+",
         help="Camera index, video file or URL to stream (repeatable; default camera 0)",
     )
+    parser.add_argument("--width", type=int, default=640, help="Stream width in pixels (default 640)")
+    parser.add_argument("--height", type=int, default=480, help="Stream height in pixels (default 480)")
+    parser.add_argument("--quality", "-q", type=int, default=50, help="JPEG quality, 1-100 (default 50)")
+    parser.add_argument("--fps", type=int, default=30, help="Frames per second sent to viewers (default 30)")
     parser.add_argument(
-        "--width", type=int, default=640, help="Stream width in pixels (default 640)"
-    )
-    parser.add_argument(
-        "--height", type=int, default=480, help="Stream height in pixels (default 480)"
-    )
-    parser.add_argument(
-        "--quality", "-q", type=int, default=50, help="JPEG quality, 1-100 (default 50)"
-    )
-    parser.add_argument(
-        "--fps",
-        type=int,
-        default=30,
-        help="Frames per second sent to viewers (default 30)",
-    )
-    parser.add_argument(
-        "--show-bandwidth",
-        action="store_true",
-        help="Show the bandwidth used by each stream in kilobytes per second",
+        "--show-bandwidth", action="store_true", help="Show the bandwidth used by each stream in kilobytes per second"
     )
     parser.add_argument(
         "--mode",
@@ -69,14 +47,9 @@ def build_parser() -> argparse.ArgumentParser:
         default="always",
         help="When sources are read: always, or only while watched (fast keeps them open, full closes them)",
     )
+    parser.add_argument("--loop", action="store_true", help="Restart video files when they end")
     parser.add_argument(
-        "--loop", action="store_true", help="Restart video files when they end"
-    )
-    parser.add_argument(
-        "--grace",
-        type=float,
-        default=5.0,
-        help="Seconds without viewers before full-on-demand closes a source",
+        "--grace", type=float, default=5.0, help="Seconds without viewers before full-on-demand closes a source"
     )
     parser.add_argument(
         "--auth",
@@ -84,18 +57,10 @@ def build_parser() -> argparse.ArgumentParser:
         default=os.environ.get("MJPEG_STREAMER_AUTH"),
         help="Require HTTP Basic auth (or set MJPEG_STREAMER_AUTH, which keeps it out of the process list)",
     )
-    parser.add_argument(
-        "--tls-cert", metavar="PATH", help="Serve HTTPS with this certificate (PEM)"
-    )
-    parser.add_argument(
-        "--tls-key", metavar="PATH", help="Private key for --tls-cert (PEM)"
-    )
-    parser.add_argument(
-        "--log-level", choices=["debug", "info", "warning", "error"], default="warning"
-    )
-    parser.add_argument(
-        "--version", action="version", version=f"%(prog)s {__version__}"
-    )
+    parser.add_argument("--tls-cert", metavar="PATH", help="Serve HTTPS with this certificate (PEM)")
+    parser.add_argument("--tls-key", metavar="PATH", help="Private key for --tls-cert (PEM)")
+    parser.add_argument("--log-level", choices=["debug", "info", "warning", "error"], default="warning")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return parser
 
 
@@ -146,15 +111,10 @@ def print_banner(server: Server) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    logging.basicConfig(
-        level=args.log_level.upper(),
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+    logging.basicConfig(level=args.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     raw_sources = [item for group in args.source or [["0"]] for item in group]
-    sources = list(
-        dict.fromkeys(parse_source(s) for s in raw_sources)
-    )  # keeps the order given
+    sources = list(dict.fromkeys(parse_source(s) for s in raw_sources))  # keeps the order given
     names = unique_names(args.prefix, sources)
 
     auth = None
@@ -171,9 +131,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ssl_context.load_cert_chain(args.tls_cert, args.tls_key)
 
     try:
-        server = Server(
-            args.host or ["localhost"], args.port, auth=auth, ssl_context=ssl_context
-        )
+        server = Server(args.host or ["localhost"], args.port, auth=auth, ssl_context=ssl_context)
         streams = [
             ManagedStream(
                 name,
@@ -199,18 +157,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             server.start()
         except OSError as exc:
-            print(
-                f"mjpeg-streamer: cannot listen on port {args.port}: {exc}",
-                file=sys.stderr,
-            )
+            print(f"mjpeg-streamer: cannot listen on port {args.port}: {exc}", file=sys.stderr)
             return 1
         print_banner(server)
         while not done.wait(1.0):  # sleeps; Ctrl+C interrupts it
             if args.show_bandwidth:
-                line = " | ".join(
-                    f"{s.name}: {round(s.get_bandwidth() / 1024, 2)} KB/s"
-                    for s in streams
-                )
+                line = " | ".join(f"{s.name}: {round(s.get_bandwidth() / 1024, 2)} KB/s" for s in streams)
                 print(f"{line}\x1b[K", end="\r", flush=True)
     except KeyboardInterrupt:
         print()

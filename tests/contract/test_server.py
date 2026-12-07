@@ -77,9 +77,7 @@ def test_rule_023_streams_and_index_served_together(serve):
         conn.request("GET", path)
         response = conn.getresponse()
         assert response.status == 200
-        assert response.getheader("Content-Type", "").startswith(
-            "multipart/x-mixed-replace"
-        )
+        assert response.getheader("Content-Type", "").startswith("multipart/x-mixed-replace")
         conn.close()
 
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)

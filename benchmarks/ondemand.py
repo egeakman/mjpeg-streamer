@@ -27,25 +27,13 @@ import psutil
 BOUNDARY = b"--image-boundary"
 
 
-def make_video(
-    path: Path, width: int, height: int, seconds: int = 10, fps: int = 30
-) -> None:
-    writer = cv2.VideoWriter(
-        str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, (width, height)
-    )
+def make_video(path: Path, width: int, height: int, seconds: int = 10, fps: int = 30) -> None:
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, (width, height))
     rng = np.random.default_rng(0)
     y, x = np.mgrid[0:height, 0:width]
     for i in range(seconds * fps):
-        base = np.dstack(
-            [
-                (x * 255 / width + i * 4) % 256,
-                (y * 255 / height + i * 3) % 256,
-                (x + y + i) % 256,
-            ]
-        )
-        writer.write(
-            np.clip(base + rng.normal(0, 6, base.shape), 0, 255).astype(np.uint8)
-        )
+        base = np.dstack([(x * 255 / width + i * 4) % 256, (y * 255 / height + i * 3) % 256, (x + y + i) % 256])
+        writer.write(np.clip(base + rng.normal(0, 6, base.shape), 0, 255).astype(np.uint8))
     writer.release()
 
 
@@ -54,13 +42,7 @@ def serve(args: argparse.Namespace) -> None:
 
     width, height = (int(v) for v in args.size.split("x"))
     stream = ManagedStream(
-        "bench",
-        args.video,
-        size=(width, height),
-        quality=args.quality,
-        mode=args.mode,
-        loop=True,
-        grace=1.0,
+        "bench", args.video, size=(width, height), quality=args.quality, mode=args.mode, loop=True, grace=1.0
     )
     with stream, Server("127.0.0.1", args.port) as server:
         server.add_stream(stream)
@@ -88,11 +70,7 @@ def cpu_over(proc: psutil.Process, seconds: float) -> float:
     start, t0 = proc.cpu_times(), time.monotonic()
     time.sleep(seconds)
     end = proc.cpu_times()
-    return (
-        100
-        * ((end.user + end.system) - (start.user + start.system))
-        / (time.monotonic() - t0)
-    )
+    return 100 * ((end.user + end.system) - (start.user + start.system)) / (time.monotonic() - t0)
 
 
 def watch(port: int, seconds: float, out: dict, placeholder: bytes = b"") -> None:
@@ -112,12 +90,7 @@ def watch(port: int, seconds: float, out: dict, placeholder: bytes = b"") -> Non
             head_end = buffer.find(b"\r\n\r\n", start)
             if start < 0 or head_end < 0:
                 break
-            length = int(
-                buffer[start:head_end]
-                .lower()
-                .split(b"content-length:")[1]
-                .split(b"\r\n")[0]
-            )
+            length = int(buffer[start:head_end].lower().split(b"content-length:")[1].split(b"\r\n")[0])
             if len(buffer) < head_end + 4 + length:
                 break
             frames += 1
@@ -161,17 +134,11 @@ def run_mode(mode: str, video: Path, size: str, quality: int) -> dict:
         result = {"mode": mode, "idle_cpu": cpu_over(proc, 3.0)}
         first: dict = {}
         watch(port, 3.0, first, placeholder)
-        result["first_frame_ms"] = (
-            1000 * first["first"] if first.get("first") is not None else None
-        )
-        time.sleep(
-            1.5
-        )  # full-on-demand: past the 1 s grace, so the next viewer starts cold again
+        result["first_frame_ms"] = 1000 * first["first"] if first.get("first") is not None else None
+        time.sleep(1.5)  # full-on-demand: past the 1 s grace, so the next viewer starts cold again
         for viewers in (1, 5):
             outs = [{} for _ in range(viewers)]
-            threads = [
-                threading.Thread(target=watch, args=(port, 4.0, o)) for o in outs
-            ]
+            threads = [threading.Thread(target=watch, args=(port, 4.0, o)) for o in outs]
             for t in threads:
                 t.start()
             time.sleep(1.0)
@@ -194,9 +161,7 @@ def main() -> None:
     parser.add_argument("--mode", help=argparse.SUPPRESS)
     parser.add_argument("--size", default="640x480")
     parser.add_argument("--quality", type=int, default=50)
-    parser.add_argument(
-        "--modes", nargs="+", default=["always", "fast-on-demand", "full-on-demand"]
-    )
+    parser.add_argument("--modes", nargs="+", default=["always", "fast-on-demand", "full-on-demand"])
     args = parser.parse_args()
     if args.serve:
         serve(args)
@@ -206,17 +171,11 @@ def main() -> None:
         video = Path(tmp) / "source.avi"
         make_video(video, width, height)
         print(f"ManagedStream from a 30 fps {args.size} file, quality {args.quality}")
-        print(
-            "| Mode | Idle CPU | First frame | fps (1 / 5 viewers) | CPU (1 / 5 viewers) |"
-        )
+        print("| Mode | Idle CPU | First frame | fps (1 / 5 viewers) | CPU (1 / 5 viewers) |")
         print("|---|---|---|---|---|")
         for mode in args.modes:
             r = run_mode(mode, video, args.size, args.quality)
-            first = (
-                f"{r['first_frame_ms']:.0f} ms"
-                if r["first_frame_ms"] is not None
-                else "n/a"
-            )
+            first = f"{r['first_frame_ms']:.0f} ms" if r["first_frame_ms"] is not None else "n/a"
             print(
                 f"| {mode} | {r['idle_cpu']:.1f}% | {first} | {r['fps_1']:.1f} / {r['fps_5']:.1f} "
                 f"| {r['cpu_1']:.0f}% / {r['cpu_5']:.0f}% |",

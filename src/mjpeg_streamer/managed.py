@@ -35,12 +35,8 @@ _M = TypeVar("_M", bound="ManagedStream")
 
 MODES = ("always", "fast-on-demand", "full-on-demand")
 _RETRY_MIN, _RETRY_MAX = 0.5, 10.0
-_USERINFO = re.compile(
-    r"://[^/\s]*@"
-)  # up to the last "@", so a password containing "@" is removed whole
-_SECRET_PROPERTY = re.compile(
-    r"(?i)\b(user-?pw|user-?id|passw(?:or)?d|pwd|token|key)=\S+"
-)
+_USERINFO = re.compile(r"://[^/\s]*@")  # up to the last "@", so a password containing "@" is removed whole
+_SECRET_PROPERTY = re.compile(r"(?i)\b(user-?pw|user-?id|passw(?:or)?d|pwd|token|key)=\S+")
 
 
 def safe_source(source: int | str) -> str:
@@ -88,35 +84,18 @@ class ManagedStream(Stream):
     ) -> None:
         super().__init__(name, size=size, quality=quality, fps=fps)
         if isinstance(source, bool) or not isinstance(source, (int, str)):
-            raise TypeError(
-                f"source must be a camera index or a path/URL string, got {source!r}"
-            )
-        if (
-            isinstance(source, int)
-            and source < 0
-            or isinstance(source, str)
-            and not source
-        ):
-            raise ValueError(
-                f"source must be a camera index >= 0 or a non-empty string, got {source!r}"
-            )
+            raise TypeError(f"source must be a camera index or a path/URL string, got {source!r}")
+        if isinstance(source, int) and source < 0 or isinstance(source, str) and not source:
+            raise ValueError(f"source must be a camera index >= 0 or a non-empty string, got {source!r}")
         if mode not in MODES:
             raise ValueError(f"mode must be one of {', '.join(MODES)}, got {mode!r}")
         if not isinstance(grace, (int, float)) or isinstance(grace, bool) or grace < 0:
             raise ValueError(f"grace must be a number >= 0, got {grace!r}")
-        if (
-            not isinstance(warmup_frames, int)
-            or isinstance(warmup_frames, bool)
-            or warmup_frames < 0
-        ):
-            raise ValueError(
-                f"warmup_frames must be an int >= 0, got {warmup_frames!r}"
-            )
+        if not isinstance(warmup_frames, int) or isinstance(warmup_frames, bool) or warmup_frames < 0:
+            raise ValueError(f"warmup_frames must be an int >= 0, got {warmup_frames!r}")
         self._source = source
         self._shown = safe_source(source)
-        self._is_file = (
-            isinstance(source, str) and "://" not in source and os.path.isfile(source)
-        )
+        self._is_file = isinstance(source, str) and "://" not in source and os.path.isfile(source)
         # A camera index or a device path such as /dev/video0 (not a file, URL or pipeline)
         self._is_camera = isinstance(source, int) or source.startswith("/dev/")
         self._mode = mode
@@ -149,11 +128,7 @@ class ManagedStream(Stream):
             if self._capture is not None and self._capture.is_alive():
                 return
             self._stopping = False
-            self._capture = threading.Thread(
-                target=self._capture_loop,
-                name=f"mjpeg-capture:{self.name}",
-                daemon=True,
-            )
+            self._capture = threading.Thread(target=self._capture_loop, name=f"mjpeg-capture:{self.name}", daemon=True)
             self._capture.start()
 
     def stop(self, timeout: float = 5.0) -> None:
@@ -165,11 +140,7 @@ class ManagedStream(Stream):
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout)
             if thread.is_alive():
-                log.warning(
-                    "Stream %r: the source did not release within %s s",
-                    self.name,
-                    timeout,
-                )
+                log.warning("Stream %r: the source did not release within %s s", self.name, timeout)
 
     def __enter__(self: _M) -> _M:  # noqa: PYI019 - typing.Self needs 3.11, the floor is 3.10
         self.start()
@@ -193,28 +164,18 @@ class ManagedStream(Stream):
         with self._cond:
             return self._cond.wait_for(lambda: self._stopping, timeout=seconds)
 
-    def _wait_until_wanted(
-        self, capture: cv2.VideoCapture | None
-    ) -> tuple[bool, cv2.VideoCapture | None, bool]:
+    def _wait_until_wanted(self, capture: cv2.VideoCapture | None) -> tuple[bool, cv2.VideoCapture | None, bool]:
         """Block until frames are wanted. Returns (keep going, capture, resumed after an idle period)."""
         resumed = False
         while True:
             with self._cond:
                 if self._stopping:
                     return False, capture, resumed
-                if self._wanted() or (
-                    capture is None and self._mode == "fast-on-demand"
-                ):
-                    return (
-                        True,
-                        capture,
-                        resumed,
-                    )  # fast-on-demand opens right away and then idles open
+                if self._wanted() or (capture is None and self._mode == "fast-on-demand"):
+                    return True, capture, resumed  # fast-on-demand opens right away and then idles open
                 resumed = True
                 if capture is not None and self._mode == "full-on-demand":
-                    if self._cond.wait_for(
-                        lambda: self._stopping or self._wanted(), timeout=self._grace
-                    ):
+                    if self._cond.wait_for(lambda: self._stopping or self._wanted(), timeout=self._grace):
                         continue
                     release = True  # nobody came back within the grace period
                 else:
@@ -223,11 +184,7 @@ class ManagedStream(Stream):
             if release:
                 capture.release()
                 capture = None
-                log.info(
-                    "Stream %r: no viewers for %s s; source closed",
-                    self.name,
-                    self._grace,
-                )
+                log.info("Stream %r: no viewers for %s s; source closed", self.name, self._grace)
 
     def _open(self) -> cv2.VideoCapture | None:
         capture = cv2.VideoCapture(self._source)
@@ -270,40 +227,22 @@ class ManagedStream(Stream):
                         delay = min(delay * 2, _RETRY_MAX)
                         continue
                     if failures:
-                        log.info(
-                            "Stream %r: source opened after %d failed attempts",
-                            self.name,
-                            failures,
-                        )
+                        log.info("Stream %r: source opened after %d failed attempts", self.name, failures)
                     failures, resumed = 0, True
                     native_fps = capture.get(cv2.CAP_PROP_FPS) if self.is_file else 0
-                    frame_interval = (
-                        1 / native_fps
-                        if native_fps and native_fps > 0
-                        else 1 / self.fps
-                    )
+                    frame_interval = 1 / native_fps if native_fps and native_fps > 0 else 1 / self.fps
                     next_frame_at = time.monotonic()
                     rewound = False
                 if resumed and not self.is_file:
-                    for _ in range(
-                        self._warmup
-                    ):  # stale buffered frames, or a camera still adjusting
+                    for _ in range(self._warmup):  # stale buffered frames, or a camera still adjusting
                         capture.grab()
                 ok, frame = capture.read()
                 if not ok or frame is None:
                     if self.is_file:
-                        if (
-                            self._loop
-                            and not rewound
-                            and capture.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                        ):
+                        if self._loop and not rewound and capture.set(cv2.CAP_PROP_POS_FRAMES, 0):
                             rewound = True  # a read failing right after this is the end, not a loop
                             continue
-                        log.info(
-                            "Stream %r: %r ended; showing its last frame",
-                            self.name,
-                            self._shown,
-                        )
+                        log.info("Stream %r: %r ended; showing its last frame", self.name, self._shown)
                         with self._cond:
                             self._cond.wait_for(lambda: self._stopping)
                         return
@@ -324,9 +263,7 @@ class ManagedStream(Stream):
                 delay = _RETRY_MIN  # the source works again
                 rewound = False
                 self.set_frame(frame)
-                if (
-                    self.is_file
-                ):  # play at the file's own frame rate, not as fast as it decodes
+                if self.is_file:  # play at the file's own frame rate, not as fast as it decodes
                     next_frame_at += frame_interval
                     lag = next_frame_at - time.monotonic()
                     if lag < -1.0:  # fell far behind (slow machine): resume from now

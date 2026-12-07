@@ -18,10 +18,7 @@ def test_rule_009_stream_response_header(serve, viewer):
 
     assert v.response.status == 200
     assert v.response.reason == "OK"
-    assert (
-        v.response.getheader("Content-Type")
-        == "multipart/x-mixed-replace;boundary=image-boundary"
-    )
+    assert v.response.getheader("Content-Type") == "multipart/x-mixed-replace;boundary=image-boundary"
 
 
 def test_rule_011_part_layout(serve, viewer):
@@ -33,14 +30,11 @@ def test_rule_011_part_layout(serve, viewer):
         part = v.next_part()
         length = len(part["body"])
         assert part["header"] == (
-            b"--image-boundary\r\nContent-Type: image/jpeg\r\n"
-            + f"Content-Length: {length}\r\n\r\n".encode()
+            b"--image-boundary\r\nContent-Type: image/jpeg\r\n" + f"Content-Length: {length}\r\n\r\n".encode()
         )
         assert part["body"][:2] == b"\xff\xd8", "JPEG must start with SOI"
         assert part["body"][-2:] == b"\xff\xd9", "JPEG must end with EOI"
-        assert part["gap"] == b"\r\n\r\n", (
-            "multipart CRLF plus the extra CRLF, then the next boundary"
-        )
+        assert part["gap"] == b"\r\n\r\n", "multipart CRLF plus the extra CRLF, then the next boundary"
 
 
 def test_rule_011_stream_keeps_flowing_and_never_closes_boundary(serve, viewer):

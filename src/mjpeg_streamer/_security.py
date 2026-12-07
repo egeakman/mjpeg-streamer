@@ -57,11 +57,7 @@ def default_allowed_hosts(bind_hosts: Iterable[str]) -> frozenset[str] | None:
 def check_auth(auth: object) -> tuple[bytes, bytes] | None:
     if auth is None:
         return None
-    if (
-        not isinstance(auth, (tuple, list))
-        or len(auth) != 2
-        or not all(isinstance(v, str) for v in auth)
-    ):
+    if not isinstance(auth, (tuple, list)) or len(auth) != 2 or not all(isinstance(v, str) for v in auth):
         raise TypeError("auth must be None or a (username, password) pair of strings")
     username, password = auth
     if not username or ":" in username:
@@ -71,21 +67,15 @@ def check_auth(auth: object) -> tuple[bytes, bytes] | None:
     return username.encode(), password.encode()
 
 
-def middlewares(
-    *, allowed_hosts: frozenset[str] | None, auth: tuple[bytes, bytes] | None
-) -> list:
+def middlewares(*, allowed_hosts: frozenset[str] | None, auth: tuple[bytes, bytes] | None) -> list:
     result = []
     if allowed_hosts is not None:
 
         @web.middleware
-        async def host_allowlist(
-            request: web.Request, handler: Handler
-        ) -> web.StreamResponse:
+        async def host_allowlist(request: web.Request, handler: Handler) -> web.StreamResponse:
             try:
                 host = (request.url.host or "").lower().strip("[]")
-            except (
-                ValueError
-            ):  # e.g. a Host port out of range: a bad request, not a server error
+            except ValueError:  # e.g. a Host port out of range: a bad request, not a server error
                 return web.Response(status=400, text="Invalid Host header")
             if host not in allowed_hosts:
                 return web.Response(status=403, text="Unexpected Host header")
@@ -97,18 +87,12 @@ def middlewares(
         username, password = auth
 
         @web.middleware
-        async def basic_auth(
-            request: web.Request, handler: Handler
-        ) -> web.StreamResponse:
-            if not _credentials_match(
-                request.headers.get("Authorization", ""), username, password
-            ):
+        async def basic_auth(request: web.Request, handler: Handler) -> web.StreamResponse:
+            if not _credentials_match(request.headers.get("Authorization", ""), username, password):
                 return web.Response(
                     status=401,
                     text="Authentication required",
-                    headers={
-                        "WWW-Authenticate": 'Basic realm="mjpeg-streamer", charset="UTF-8"'
-                    },
+                    headers={"WWW-Authenticate": 'Basic realm="mjpeg-streamer", charset="UTF-8"'},
                 )
             return await handler(request)
 

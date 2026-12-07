@@ -78,9 +78,7 @@ def test_encodes_are_capped_at_fps(serve, viewer, encode_counter):
             v.next_part()
     finally:
         stop.set()
-    assert (
-        encode_counter.of("capped") <= 13
-    )  # about 10 per second, never the producer's ~500
+    assert encode_counter.of("capped") <= 13  # about 10 per second, never the producer's ~500
 
 
 def test_one_stream_on_two_servers_is_encoded_once(viewer, encode_counter):
@@ -178,12 +176,7 @@ def _paced_producer(stream: Stream, gaps: list[float], stop: threading.Event) ->
 @pytest.mark.parametrize(
     ("label", "gaps", "low", "high"),
     [
-        (
-            "30 fps camera",
-            [1 / 30],
-            47,
-            53,
-        ),  # faster than fps 25: capped at 25 per second
+        ("30 fps camera", [1 / 30], 47, 53),  # faster than fps 25: capped at 25 per second
         ("irregular 12/55 ms", [0.012, 0.055], 45, 53),  # about 30 per second, capped
         ("slow 20 fps camera", [1 / 20], 37, 43),  # every frame once, none repeated
     ],
@@ -205,9 +198,7 @@ def test_slow_camera_frames_are_evenly_spaced(serve, viewer):
     stream = Stream("cam", fps=30)
     stop = threading.Event()
 
-    def camera() -> (
-        None
-    ):  # 24 fps, every frame clearly different so its JPEG differs too
+    def camera() -> None:  # 24 fps, every frame clearly different so its JPEG differs too
         n, due = 0, time.monotonic()
         while not stop.is_set():
             n += 1
@@ -220,9 +211,7 @@ def test_slow_camera_frames_are_evenly_spaced(serve, viewer):
         v = viewer(serve(stream), "/cam")
         last = v.next_part()["body"]
         new_frame_times = []
-        while (
-            len(new_frame_times) < 48
-        ):  # time only parts that carry a new frame, not repeats
+        while len(new_frame_times) < 48:  # time only parts that carry a new frame, not repeats
             body = v.next_part()["body"]
             if body != last:
                 new_frame_times.append(time.monotonic())
@@ -230,17 +219,11 @@ def test_slow_camera_frames_are_evenly_spaced(serve, viewer):
     finally:
         stop.set()
     gaps = [b - a for a, b in itertools.pairwise(new_frame_times)]
-    limit = (
-        0.062 if sys.platform == "win32" else 0.055
-    )  # Windows timers tick every 15.6 ms; a held frame is 67 ms
-    assert max(gaps) < limit, (
-        f"a gap of {max(gaps) * 1000:.0f} ms between new frames: one was held for a tick"
-    )
+    limit = 0.062 if sys.platform == "win32" else 0.055  # Windows timers tick every 15.6 ms; a held frame is 67 ms
+    assert max(gaps) < limit, f"a gap of {max(gaps) * 1000:.0f} ms between new frames: one was held for a tick"
 
 
-@pytest.mark.skipif(
-    sys.version_info < (3, 12), reason="eager_task_factory is new in 3.12"
-)
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="eager_task_factory is new in 3.12")
 def test_join_does_not_deadlock_under_an_eager_task_factory(monkeypatch):
     original_init = stream_module._Fanout.__init__
 
@@ -261,9 +244,7 @@ def test_join_does_not_deadlock_under_an_eager_task_factory(monkeypatch):
         done.set()
 
     threading.Thread(target=asyncio.run, args=(scenario(),), daemon=True).start()
-    assert done.wait(3), (
-        "joining deadlocked: the fan-out sent its first frame while the stream lock was held"
-    )
+    assert done.wait(3), "joining deadlocked: the fan-out sent its first frame while the stream lock was held"
 
 
 def test_raising_fps_takes_effect_quickly(serve, viewer):
@@ -277,9 +258,7 @@ def test_raising_fps_takes_effect_quickly(serve, viewer):
     stream.fps = 30
     start = time.monotonic()
     v.next_part()
-    assert time.monotonic() - start < 0.5, (
-        "the old 2 s interval must not delay the new rate"
-    )
+    assert time.monotonic() - start < 0.5, "the old 2 s interval must not delay the new rate"
 
 
 def test_still_frame_is_repeated_every_second(serve, viewer, monkeypatch):
@@ -382,9 +361,7 @@ def test_placeholder_is_black_at_the_stream_size(size, shape):
 
 def test_bandwidth_is_bytes_sent_per_second_over_all_viewers(serve, viewer):
     stream = Stream("cam", fps=20)
-    stream.set_frame(
-        np.random.default_rng(3).integers(0, 256, (120, 160, 3), dtype=np.uint8)
-    )
+    stream.set_frame(np.random.default_rng(3).integers(0, 256, (120, 160, 3), dtype=np.uint8))
     port = serve(stream)
     viewers = [viewer(port, "/cam") for _ in range(3)]
     first = viewers[0].next_part()
@@ -482,14 +459,11 @@ def test_viewer_leaving_one_server_does_not_affect_another(viewer):
         stream.set_frame(solid(64, 48, (0, 0, 255)))
         stay.next_part()
     stream.set_frame(solid(64, 48, (255, 0, 0)))
-    assert any(
-        decode(stay.next_part()["body"]).mean(axis=(0, 1)).argmax() == 0
-        for _ in range(30)
-    ), "the remaining viewer still gets new frames"
-    late = viewer(port_a, "/cam")
-    assert late.next_part()["body"][:2] == b"\xff\xd8", (
-        "a new viewer on the first server still works"
+    assert any(decode(stay.next_part()["body"]).mean(axis=(0, 1)).argmax() == 0 for _ in range(30)), (
+        "the remaining viewer still gets new frames"
     )
+    late = viewer(port_a, "/cam")
+    assert late.next_part()["body"][:2] == b"\xff\xd8", "a new viewer on the first server still works"
 
 
 def test_failed_encode_does_not_poison_the_stream(serve, viewer, monkeypatch):
@@ -538,13 +512,7 @@ def test_streaming_survives_main_thread_exit(tmp_path):
         "threading.Thread(target=produce).start()\n"
         "threading.Thread(target=watch).start()\n"
     )
-    out = subprocess.run(
-        [sys.executable, str(script)],
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    out = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=60, check=False)
     assert "streamed after shutdown began" in out.stdout, out.stdout + out.stderr
 
 
@@ -572,6 +540,4 @@ def test_no_delivery_task_outlives_its_viewers():
         return leaked
 
     leaked = asyncio.run(scenario())
-    assert leaked == 0, (
-        f"{leaked} of 60 delivery tasks kept running after their last viewer left"
-    )
+    assert leaked == 0, f"{leaked} of 60 delivery tasks kept running after their last viewer left"

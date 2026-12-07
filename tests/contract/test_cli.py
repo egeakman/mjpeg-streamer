@@ -46,16 +46,7 @@ def run_cli(cwd, *args):
     port = free_port()
     env = dict(os.environ, PYTHONUNBUFFERED="1")
     proc = subprocess.Popen(
-        [
-            sys.executable,
-            "-c",
-            WRAPPER,
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(port),
-            *args,
-        ],
+        [sys.executable, "-c", WRAPPER, "--host", "127.0.0.1", "--port", str(port), *args],
         cwd=cwd,
         env=env,
         stdout=subprocess.PIPE,
@@ -104,9 +95,7 @@ def test_rule_031_non_digit_source_is_a_path(tmp_path):
 
 def test_rule_032_stream_named_prefix_and_sanitized_source(tmp_path):
     write_video(tmp_path / "video file.avi")
-    proc, port = run_cli(
-        tmp_path, "-s", "video file.avi", "-s", "7", "--prefix", "ender 3 pro"
-    )
+    proc, port = run_cli(tmp_path, "-s", "video file.avi", "-s", "7", "--prefix", "ender 3 pro")
     try:
         wait_for_port(port)
         file_status, _ = get_status(port, "/ender_3_pro_video_file_avi")

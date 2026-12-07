@@ -19,10 +19,7 @@ def dominant_channel(image: np.ndarray) -> int:
 
 
 def wait_for_channel(v, channel: int, attempts: int = 30) -> bool:
-    return any(
-        dominant_channel(decode(v.next_part()["body"])) == channel
-        for _ in range(attempts)
-    )
+    return any(dominant_channel(decode(v.next_part()["body"])) == channel for _ in range(attempts))
 
 
 def test_rule_005_latest_frame_wins(serve, viewer):
@@ -32,9 +29,7 @@ def test_rule_005_latest_frame_wins(serve, viewer):
     v = viewer(serve(stream), "/cam")
 
     for _ in range(3):
-        assert dominant_channel(decode(v.next_part()["body"])) == 0, (
-            "only the latest frame (blue) is served"
-        )
+        assert dominant_channel(decode(v.next_part()["body"])) == 0, "only the latest frame (blue) is served"
 
     stream.set_frame(solid(64, 48, GREEN))
     assert wait_for_channel(v, 1), "a newer frame replaces the old one"
@@ -92,6 +87,4 @@ def test_rule_007_quality_changes_the_encoding(serve, viewer):
     high.set_frame(frame)
     port = serve(low, high)
 
-    assert len(viewer(port, "/low").next_part()["body"]) < len(
-        viewer(port, "/high").next_part()["body"]
-    )
+    assert len(viewer(port, "/low").next_part()["body"]) < len(viewer(port, "/high").next_part()["body"])

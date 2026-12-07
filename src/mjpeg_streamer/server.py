@@ -35,9 +35,7 @@ log = logging.getLogger(__name__)
 _S = TypeVar("_S", bound="Server")
 
 CONTENT_TYPE = f"multipart/x-mixed-replace;boundary={BOUNDARY}"
-_WILDCARDS = frozenset(
-    {"0.0.0.0", "::", ""}
-)  # binding every interface is what these mean
+_WILDCARDS = frozenset({"0.0.0.0", "::", ""})  # binding every interface is what these mean
 # Viewers are ended by on_shutdown; this only bounds what is left.
 _SHUTDOWN_TIMEOUT = 1.0
 
@@ -52,9 +50,7 @@ def _check_hosts(host: object) -> list[str]:
         and all(isinstance(h, str) for h in host)
     ):
         return list(dict.fromkeys(host))  # a copy: the caller's list is never changed
-    raise TypeError(
-        f"host must be a string or a non-empty list of strings, got {host!r}"
-    )
+    raise TypeError(f"host must be a string or a non-empty list of strings, got {host!r}")
 
 
 def _check_port(port: object) -> int:
@@ -75,9 +71,7 @@ def _check_timeout(value: object) -> float | None:
     if value is None:
         return None
     if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
-        raise ValueError(
-            f"write_timeout must be a positive number or None, got {value!r}"
-        )
+        raise ValueError(f"write_timeout must be a positive number or None, got {value!r}")
     return float(value)
 
 
@@ -85,20 +79,14 @@ class _Run:
     """One start of a server. Fields marked (lock) are guarded by the server's lock."""
 
     def __init__(self, target: Callable[[_Run], None]) -> None:
-        self.thread = threading.Thread(
-            target=target, args=(self,), name="mjpeg-server", daemon=True
-        )
-        self.ready = (
-            threading.Event()
-        )  # set once serving, or once the attempt failed or was stopped
+        self.thread = threading.Thread(target=target, args=(self,), name="mjpeg-server", daemon=True)
+        self.ready = threading.Event()  # set once serving, or once the attempt failed or was stopped
         self.error: BaseException | None = None
         self.loop: asyncio.AbstractEventLoop | None = None  # (lock)
         self.stop_event: asyncio.Event | None = None  # (lock)
         self.stop_requested = False  # (lock)
         self.port: int | None = None  # (lock) set once every address is listening
-        self.viewers: dict[
-            Stream, set[asyncio.Task]
-        ] = {}  # this run's loop thread only
+        self.viewers: dict[Stream, set[asyncio.Task]] = {}  # this run's loop thread only
 
     def request_stop(self) -> None:
         """Ask the run to stop; call with the server's lock held."""
@@ -145,9 +133,7 @@ class Server:
         self._hosts = _check_hosts(host)
         self._requested_port = _check_port(port)
         self._max_viewers = _check_count("max_viewers", max_viewers)
-        self._max_per_stream = _check_count(
-            "max_viewers_per_stream", max_viewers_per_stream
-        )
+        self._max_per_stream = _check_count("max_viewers_per_stream", max_viewers_per_stream)
         self._write_timeout = _check_timeout(write_timeout)
         self._auth = _security.check_auth(auth)
         if allowed_hosts is not None:
@@ -159,9 +145,7 @@ class Server:
         if ssl_context is not None and not isinstance(ssl_context, ssl.SSLContext):
             raise TypeError("ssl_context must be an ssl.SSLContext or None")
         self._ssl_context = ssl_context
-        self._lock = (
-            threading.Lock()
-        )  # guards _streams, _run and the (lock) fields of a run
+        self._lock = threading.Lock()  # guards _streams, _run and the (lock) fields of a run
         self._streams: dict[str, Stream] = {}
         self._run: _Run | None = None
 
@@ -173,9 +157,7 @@ class Server:
             raise TypeError(f"expected a Stream, got {type(stream).__name__}")
         with self._lock:
             if stream.name in self._streams:
-                raise ValueError(
-                    f"A stream with the name /{stream.name} already exists"
-                )
+                raise ValueError(f"A stream with the name /{stream.name} already exists")
             self._streams[stream.name] = stream
 
     def remove_stream(self, stream: Stream | str) -> None:
@@ -221,12 +203,8 @@ class Server:
             run = self._run
             if run is not None and run.stop_requested:
                 if run.thread.is_alive():
-                    raise RuntimeError(
-                        "the server is still stopping; call stop() again before starting it"
-                    )
-                run = self._run = (
-                    None  # an earlier run that was stopped or abandoned has ended
-                )
+                    raise RuntimeError("the server is still stopping; call stop() again before starting it")
+                run = self._run = None  # an earlier run that was stopped or abandoned has ended
             starting_here = run is None
             if starting_here:
                 run = self._run = _Run(self._thread_main)
@@ -243,9 +221,7 @@ class Server:
                     raise
         try:
             ready = run.ready.wait(timeout)
-        except (
-            BaseException
-        ):  # e.g. Ctrl+C while waiting: do not leave a server running behind the caller
+        except BaseException:  # e.g. Ctrl+C while waiting: do not leave a server running behind the caller
             if starting_here:
                 with self._lock:
                     run.request_stop()
@@ -268,9 +244,7 @@ class Server:
         with self._lock:
             stopped = run.stop_requested
         if stopped and not starting_here:
-            raise RuntimeError(
-                "the start this call was waiting for was stopped or abandoned"
-            )
+            raise RuntimeError("the start this call was waiting for was stopped or abandoned")
         if not stopped and starting_here:
             log.info("Serving %s", ", ".join(self.urls()))
 
@@ -285,15 +259,11 @@ class Server:
             if run is None:
                 return
             if threading.current_thread() is run.thread:
-                raise RuntimeError(
-                    "stop() cannot be called from the server's own thread"
-                )
+                raise RuntimeError("stop() cannot be called from the server's own thread")
             run.request_stop()
         run.thread.join(timeout)
         if run.thread.is_alive():
-            log.warning(
-                "The server thread did not end within %s s; call stop() again", timeout
-            )
+            log.warning("The server thread did not end within %s s; call stop() again", timeout)
             return
         with self._lock:
             if self._run is run:
@@ -329,9 +299,7 @@ class Server:
             else:
                 log.exception("The server stopped unexpectedly")
                 with self._lock:
-                    run.stop_requested = (
-                        True  # not running any more; start() may start it again
-                    )
+                    run.stop_requested = True  # not running any more; start() may start it again
         finally:
             run.ready.set()
 
@@ -342,16 +310,10 @@ class Server:
             run.loop, run.stop_event = loop, stop_event
             if run.stop_requested:
                 return
-        app = web.Application(
-            middlewares=_security.middlewares(
-                allowed_hosts=self._allowed_hosts, auth=self._auth
-            )
-        )
+        app = web.Application(middlewares=_security.middlewares(allowed_hosts=self._allowed_hosts, auth=self._auth))
         app[_RUN_KEY] = run
         app.router.add_get("/", self._index)
-        app.router.add_get(
-            "/{name}", self._stream, allow_head=False
-        )  # an endless body cannot answer HEAD
+        app.router.add_get("/{name}", self._stream, allow_head=False)  # an endless body cannot answer HEAD
         app.on_shutdown.append(self._disconnect_all)
         runner = web.AppRunner(
             app,
@@ -366,21 +328,15 @@ class Server:
         try:
             port = self._requested_port
             for host in self._hosts:
-                site = web.TCPSite(
-                    runner, host or None, port, ssl_context=self._ssl_context
-                )
+                site = web.TCPSite(runner, host or None, port, ssl_context=self._ssl_context)
                 await site.start()
-                port = (
-                    site.port
-                )  # later hosts reuse the port the first one got (matters for port 0)
+                port = site.port  # later hosts reuse the port the first one got (matters for port 0)
             with self._lock:
                 run.port = port
             run.ready.set()
             await stop_event.wait()
         finally:
-            await (
-                runner.cleanup()
-            )  # on_shutdown ends the viewers first, so this does not wait on them
+            await runner.cleanup()  # on_shutdown ends the viewers first, so this does not wait on them
 
     # Handlers (server loop) -----------------------------------------------------------------------------------
 
@@ -388,13 +344,10 @@ class Server:
         with self._lock:
             names = sorted(self._streams)
         links = "".join(
-            f"<a href='/{html.escape(name, quote=True)}'>/{html.escape(name)}</a>\n<br>\n"
-            for name in names
+            f"<a href='/{html.escape(name, quote=True)}'>/{html.escape(name)}</a>\n<br>\n" for name in names
         )
         return web.Response(
-            text="<h2>Available streams:</h2>" + links,
-            content_type="text/html",
-            headers=_security.INDEX_HEADERS,
+            text="<h2>Available streams:</h2>" + links, content_type="text/html", headers=_security.INDEX_HEADERS
         )
 
     async def _stream(self, request: web.Request) -> web.StreamResponse:
@@ -405,16 +358,9 @@ class Server:
         if stream is None:
             raise web.HTTPNotFound(text=f"No stream named {name!r}")
         total = sum(len(v) for v in run.viewers.values())
-        if (
-            len(run.viewers.get(stream, ())) >= self._max_per_stream
-            or total >= self._max_viewers
-        ):
-            return web.Response(
-                status=503, text="Too many viewers", headers={"Retry-After": "5"}
-            )
-        viewers = run.viewers.setdefault(
-            stream, set()
-        )  # only after the caps: a 503 leaves no entry
+        if len(run.viewers.get(stream, ())) >= self._max_per_stream or total >= self._max_viewers:
+            return web.Response(status=503, text="Too many viewers", headers={"Retry-After": "5"})
+        viewers = run.viewers.setdefault(stream, set())  # only after the caps: a 503 leaves no entry
         task = asyncio.current_task()
         if task is None:  # pragma: no cover - aiohttp always runs handlers in a task
             raise RuntimeError("handler is not running in a task")
@@ -424,15 +370,11 @@ class Server:
         finally:
             viewers.discard(task)
             if not viewers and run.viewers.get(stream) is viewers:
-                del run.viewers[
-                    stream
-                ]  # removed streams must not stay referenced for the whole run
+                del run.viewers[stream]  # removed streams must not stay referenced for the whole run
 
     async def _serve(self, request: web.Request, stream: Stream) -> web.StreamResponse:
         response = web.StreamResponse(
-            status=200,
-            reason="OK",
-            headers={"Content-Type": CONTENT_TYPE, **_security.STREAM_HEADERS},
+            status=200, reason="OK", headers={"Content-Type": CONTENT_TYPE, **_security.STREAM_HEADERS}
         )
         await response.prepare(request)
         loop = asyncio.get_running_loop()
@@ -444,23 +386,17 @@ class Server:
                 # A viewer that cannot take a frame within write_timeout is disconnected rather than kept.
                 timer = None
                 if self._write_timeout is not None and request.transport is not None:
-                    timer = loop.call_later(
-                        self._write_timeout, request.transport.abort
-                    )
+                    timer = loop.call_later(self._write_timeout, request.transport.abort)
                 try:
                     await response.write(part)
                 finally:
                     if timer is not None:
                         timer.cancel()
                 fanout.sent += len(part)
-                part = (
-                    await fanout.next_part()
-                )  # then one part per tick, shared by every viewer
+                part = await fanout.next_part()  # then one part per tick, shared by every viewer
         except ConnectionError:
             log.debug("Viewer of %r disconnected (%s)", stream.name, request.remote)
-        except (
-            asyncio.CancelledError
-        ):  # the viewer disconnected (handler_cancellation) or the server is stopping
+        except asyncio.CancelledError:  # the viewer disconnected (handler_cancellation) or the server is stopping
             log.debug("Viewer of %r disconnected (%s)", stream.name, request.remote)
             if request.transport is not None:
                 # A stalled viewer's socket would otherwise wait for its full send buffer to drain.
@@ -488,12 +424,7 @@ class Server:
 class MjpegServer(Server):
     """Deprecated name of `Server`."""
 
-    def __init__(
-        self,
-        host: str | Sequence[str] = "localhost",
-        port: int = 8080,
-        **kwargs: object,
-    ) -> None:
+    def __init__(self, host: str | Sequence[str] = "localhost", port: int = 8080, **kwargs: object) -> None:
         warnings.warn(
             f"MjpegServer is deprecated and will be removed in the first release on or after {REMOVAL_DATE}; "
             "use Server instead.",

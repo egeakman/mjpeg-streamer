@@ -33,11 +33,7 @@ __all__ = ["Stream"]
 log = logging.getLogger(__name__)
 
 BOUNDARY = "image-boundary"
-_PART_HEADER = (
-    b"--"
-    + BOUNDARY.encode()
-    + b"\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n"
-)
+_PART_HEADER = b"--" + BOUNDARY.encode() + b"\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n"
 _PART_TRAILER = b"\r\n\r\n"  # the multipart CRLF, then the extra CRLF 2024.2.8 always sent (RULE-011)
 _PLACEHOLDER_SIZE = (320, 240)  # width, height when no size is configured (RULE-004)
 _MAX_SIDE = 16384
@@ -54,9 +50,7 @@ class _EncoderPool:
     def __init__(self, workers: int) -> None:
         self._queue: queue.SimpleQueue = queue.SimpleQueue()
         for i in range(workers):
-            threading.Thread(
-                target=self._work, name=f"mjpeg-encode-{i}", daemon=True
-            ).start()
+            threading.Thread(target=self._work, name=f"mjpeg-encode-{i}", daemon=True).start()
 
     def submit(self, fn, *args) -> concurrent.futures.Future:
         future: concurrent.futures.Future = concurrent.futures.Future()
@@ -82,10 +76,7 @@ _pool_lock = threading.Lock()
 
 def _forget_pool_after_fork() -> None:
     global _pool, _pool_lock
-    _pool, _pool_lock = (
-        None,
-        threading.Lock(),
-    )  # the parent's worker threads do not exist in the child
+    _pool, _pool_lock = None, threading.Lock()  # the parent's worker threads do not exist in the child
 
 
 if hasattr(os, "register_at_fork"):  # Unix only
@@ -100,9 +91,7 @@ def _encoder_pool() -> _EncoderPool:
         return _pool
 
 
-REMOVAL_DATE = (
-    "2028-01-01"  # deprecated names go in the first release on or after this date
-)
+REMOVAL_DATE = "2028-01-01"  # deprecated names go in the first release on or after this date
 
 
 def _deprecated(old: str, new: str) -> None:
@@ -137,14 +126,10 @@ def _check_size(size: object) -> tuple[int, int] | None:
         or len(size) != 2
         or not all(isinstance(v, int) and not isinstance(v, bool) for v in size)
     ):
-        raise TypeError(
-            f"size must be None or a (width, height) pair of ints, got {size!r}"
-        )
+        raise TypeError(f"size must be None or a (width, height) pair of ints, got {size!r}")
     width, height = size
     if not (0 < width <= _MAX_SIDE and 0 < height <= _MAX_SIDE):
-        raise ValueError(
-            f"size must be between 1 and {_MAX_SIDE} on each side, got {size!r}"
-        )
+        raise ValueError(f"size must be between 1 and {_MAX_SIDE} on each side, got {size!r}")
     return int(width), int(height)
 
 
@@ -166,14 +151,8 @@ def _check_fps(fps: object) -> float:
 def _check_frame(frame: object) -> np.ndarray:
     if not isinstance(frame, np.ndarray):
         raise TypeError(f"frame must be a numpy array, got {type(frame).__name__}")
-    if (
-        frame.size == 0
-        or frame.ndim not in (2, 3)
-        or (frame.ndim == 3 and frame.shape[2] not in (1, 3, 4))
-    ):
-        raise ValueError(
-            f"frame must be a non-empty HxW, HxWx1, HxWx3 or HxWx4 image, got shape {frame.shape}"
-        )
+    if frame.size == 0 or frame.ndim not in (2, 3) or (frame.ndim == 3 and frame.shape[2] not in (1, 3, 4)):
+        raise ValueError(f"frame must be a non-empty HxW, HxWx1, HxWx3 or HxWx4 image, got shape {frame.shape}")
     if frame.dtype != np.uint8:
         raise ValueError(f"frame must have dtype uint8, got {frame.dtype}")
     return frame
@@ -244,9 +223,7 @@ class _Fanout:
 
     def start(self) -> None:
         """Start delivering. Never call this holding the stream lock: an eager task factory runs it right away."""
-        self.task = self.loop.create_task(
-            self._run(), name=f"mjpeg-fanout:{self.stream.name}"
-        )
+        self.task = self.loop.create_task(self._run(), name=f"mjpeg-fanout:{self.stream.name}")
 
     async def _run(self) -> None:
         sent_at = float("-inf")  # when the last frame was due to go out
@@ -265,10 +242,7 @@ class _Fanout:
                     part = await self.stream._next_part()
                 except Exception:
                     if not self.encode_error_logged:
-                        log.exception(
-                            "Stream %r: encoding failed; retrying with the next frame",
-                            self.stream.name,
-                        )
+                        log.exception("Stream %r: encoding failed; retrying with the next frame", self.stream.name)
                         self.encode_error_logged = True
                     continue
                 waiter, self.waiter = self.waiter, self.loop.create_future()
@@ -279,9 +253,7 @@ class _Fanout:
             self._fail(exc)
         finally:
             # However the task ends (cancelled when the last viewer leaves, or failed), nobody may be left waiting.
-            self._fail(
-                ConnectionResetError(f"delivery of stream {self.stream.name!r} stopped")
-            )
+            self._fail(ConnectionResetError(f"delivery of stream {self.stream.name!r} stopped"))
 
     async def _wait_for_turn(self, sent_at: float) -> float:
         """Wait until 1/fps after the last send, rechecking fps so a change applies at once; returns the send time."""
@@ -323,21 +295,13 @@ class Stream:
             every second.
     """
 
-    def __init__(
-        self,
-        name: str,
-        size: tuple[int, int] | None = None,
-        quality: int = 50,
-        fps: float = 30,
-    ) -> None:
+    def __init__(self, name: str, size: tuple[int, int] | None = None, quality: int = 50, fps: float = 30) -> None:
         self.name = _check_name(name)
         self._lock = threading.Lock()
         self._size = _check_size(size)
         self._quality = _check_quality(quality)
         self._fps = _check_fps(fps)
-        self._params = (
-            0  # bumped whenever size or quality changes, so cached JPEGs are re-encoded
-        )
+        self._params = 0  # bumped whenever size or quality changes, so cached JPEGs are re-encoded
         self._frame: np.ndarray | None = None
         self._frame_seq = 0  # 0 means "no frame yet": the placeholder is served
         self._part: bytes | None = None  # cached multipart part for _part_key
@@ -411,9 +375,7 @@ class Stream:
             part = self._part if self._part_key == key else None
             frame, size, quality = self._frame, self._size, self._quality
         if part is None:
-            part = self._encode_part(
-                key, frame, size, quality
-            )  # leaves the pool's pending encode alone
+            part = self._encode_part(key, frame, size, quality)  # leaves the pool's pending encode alone
         return part[part.index(b"\r\n\r\n") + 4 : -len(_PART_TRAILER)]
 
     def get_bandwidth(self) -> float:
@@ -442,9 +404,7 @@ class Stream:
         Each loop's fan-out calls this when it sends; calls for the same frame, from any loop, share one encode, so a
         frame is encoded at most once. With one server, encodes never exceed fps.
         """
-        pool = (
-            _encoder_pool()
-        )  # created outside the stream lock: starting threads must not stall producers
+        pool = _encoder_pool()  # created outside the stream lock: starting threads must not stall producers
         with self._lock:
             key = (self._frame_seq, self._params)
             if self._part is not None and self._part_key == key:
@@ -464,11 +424,7 @@ class Stream:
         return await asyncio.shield(asyncio.wrap_future(future))
 
     def _encode(
-        self,
-        key: tuple[int, int],
-        frame: np.ndarray | None,
-        size: tuple[int, int] | None,
-        quality: int,
+        self, key: tuple[int, int], frame: np.ndarray | None, size: tuple[int, int] | None, quality: int
     ) -> bytes:
         try:
             return self._encode_part(key, frame, size, quality)
@@ -478,11 +434,7 @@ class Stream:
                     self._pending, self._pending_key = None, None
 
     def _encode_part(
-        self,
-        key: tuple[int, int],
-        frame: np.ndarray | None,
-        size: tuple[int, int] | None,
-        quality: int,
+        self, key: tuple[int, int], frame: np.ndarray | None, size: tuple[int, int] | None, quality: int
     ) -> bytes:
         if frame is None:
             frame = self._placeholder(size)
@@ -499,9 +451,7 @@ class Stream:
             previous = self._part
             warn, self._warned_encode_failure = not self._warned_encode_failure, True
         if warn:
-            log.warning(
-                "Stream %r: JPEG encoding failed; serving the previous frame", self.name
-            )
+            log.warning("Stream %r: JPEG encoding failed; serving the previous frame", self.name)
         if previous is not None:
             return previous
         part = _jpeg_part(self._placeholder(size), quality)

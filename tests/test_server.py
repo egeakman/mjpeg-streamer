@@ -72,9 +72,7 @@ def test_stop_disconnects_viewers_and_returns_quickly(running):
     thread = server._run.thread
     start = time.monotonic()
     server.stop()
-    assert time.monotonic() - start < 2.0, (
-        "stop() must not wait out aiohttp's shutdown timeout"
-    )
+    assert time.monotonic() - start < 2.0, "stop() must not wait out aiohttp's shutdown timeout"
     assert not server.is_running()
     for v in viewers:
         with pytest.raises((EOFError, ConnectionError, http.client.IncompleteRead)):
@@ -185,9 +183,7 @@ def test_index_links_are_relative_and_escaped(running):
     assert "<a href='/b-2'>/b-2</a>" in page
     assert "<a href='/front_door'>/front_door</a>" in page
     assert "http://" not in page
-    assert response.getheader("Content-Security-Policy", "").startswith(
-        "default-src 'none'"
-    )
+    assert response.getheader("Content-Security-Policy", "").startswith("default-src 'none'")
     assert response.getheader("X-Content-Type-Options") == "nosniff"
 
 
@@ -257,9 +253,7 @@ def test_start_timeout_is_honoured_and_leaks_nothing(slow_bind):
     abandoned = [t for t in threading.enumerate() if t.name == "mjpeg-server"][-1]
     assert time.monotonic() - begin < 1.0
     assert not server.is_running()
-    time.sleep(
-        1.5
-    )  # the abandoned attempt finishes binding, notices the stop, and ends
+    time.sleep(1.5)  # the abandoned attempt finishes binding, notices the stop, and ends
     assert not abandoned.is_alive(), "the abandoned start ended by itself"
     slow_bind["s"] = 0
     server.start()
@@ -284,9 +278,7 @@ def test_concurrent_starts_share_one_server(slow_bind):
     for t in threads:
         t.join(5)
     try:
-        assert results == [200, 200, 200], (
-            "every caller returns only once the server is listening"
-        )
+        assert results == [200, 200, 200], "every caller returns only once the server is listening"
     finally:
         server.stop()
 

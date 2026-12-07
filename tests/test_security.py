@@ -42,26 +42,20 @@ def test_total_viewer_cap_returns_503():
     with Server("127.0.0.1", 0, max_viewers=1) as server:
         server.add_stream(streaming("a"))
         server.add_stream(streaming("b"))
-        holding = Viewer(
-            server.port, "/a"
-        )  # keep a reference: a collected viewer closes its connection
+        holding = Viewer(server.port, "/a")  # keep a reference: a collected viewer closes its connection
         holding.next_part()
         assert get(server.port, "/b").status == 503
 
 
 def test_stalled_viewer_is_dropped_after_the_write_timeout():
     stream = Stream("cam", quality=95, fps=30)
-    stream.set_frame(
-        np.random.default_rng(0).integers(0, 256, (1080, 1920, 3), dtype=np.uint8)
-    )
+    stream.set_frame(np.random.default_rng(0).integers(0, 256, (1080, 1920, 3), dtype=np.uint8))
     with Server("127.0.0.1", 0, write_timeout=0.5) as server:
         server.add_stream(stream)
         stalled = socket.socket()
         stalled.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         stalled.connect(("127.0.0.1", server.port))
-        stalled.sendall(
-            b"GET /cam HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
-        )  # then never read
+        stalled.sendall(b"GET /cam HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")  # then never read
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline and stream._viewer_count() == 0:
             time.sleep(0.05)
@@ -69,9 +63,7 @@ def test_stalled_viewer_is_dropped_after_the_write_timeout():
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline and stream._viewer_count() > 0:
             time.sleep(0.1)
-        assert stream._viewer_count() == 0, (
-            "a viewer that stops reading is disconnected"
-        )
+        assert stream._viewer_count() == 0, "a viewer that stops reading is disconnected"
         stalled.close()
 
 
@@ -81,9 +73,7 @@ def test_stream_headers_allow_embedding_and_block_caching():
         response = get(server.port, "/cam")
         assert response.getheader("Cross-Origin-Resource-Policy") == "cross-origin"
         assert "no-store" in response.getheader("Cache-Control", "")
-        assert response.getheader("X-Frame-Options") is None, (
-            "streams must stay embeddable"
-        )
+        assert response.getheader("X-Frame-Options") is None, "streams must stay embeddable"
 
 
 # Host allowlist -----------------------------------------------------------------------------------------------
@@ -94,9 +84,7 @@ def test_loopback_server_rejects_foreign_host_headers():
         server.add_stream(streaming())
         assert get(server.port, "/", {"Host": "evil.example"}).status == 403
         assert get(server.port, "/", {"Host": f"localhost:{server.port}"}).status == 200
-        assert (
-            get(server.port, "/cam", {"Host": f"127.0.0.1:{server.port}"}).status == 200
-        )
+        assert get(server.port, "/cam", {"Host": f"127.0.0.1:{server.port}"}).status == 200
 
 
 def test_wildcard_server_accepts_any_host_by_default():
@@ -115,10 +103,7 @@ def test_explicit_allowed_hosts():
 
 
 def _basic(user: str, password: str) -> dict:
-    return {
-        "Authorization": "Basic "
-        + base64.b64encode(f"{user}:{password}".encode()).decode()
-    }
+    return {"Authorization": "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()}
 
 
 def test_basic_auth():
@@ -151,10 +136,7 @@ def test_bad_auth_is_rejected(auth, error):
 # TLS ----------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(
-    shutil.which("openssl") is None,
-    reason="needs the openssl command to make a test certificate",
-)
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="needs the openssl command to make a test certificate")
 def test_tls(tmp_path):
     cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
     subprocess.run(
@@ -184,9 +166,7 @@ def test_tls(tmp_path):
     with Server("127.0.0.1", 0, ssl_context=server_ctx) as server:
         server.add_stream(streaming())
         assert server.urls()[0].startswith("https://")
-        conn = http.client.HTTPSConnection(
-            "127.0.0.1", server.port, timeout=5, context=client_ctx
-        )
+        conn = http.client.HTTPSConnection("127.0.0.1", server.port, timeout=5, context=client_ctx)
         conn.request("GET", "/cam")
         response = conn.getresponse()
         assert response.status == 200

@@ -65,7 +65,7 @@ dev = [
 ]
 
 [tool.ruff]
-extend-exclude = [ "examples" ]
+line-length = 120
 lint.ignore = [
   "EM101",  # Exception must not use a string literal
   "EM102",  # Exception must not use an f-string literal

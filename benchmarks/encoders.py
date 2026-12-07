@@ -23,9 +23,7 @@ CASES = [  # (source width, height) -> (output width, height)
 def camera_like(width: int, height: int) -> np.ndarray:
     rng = np.random.default_rng(0)
     y, x = np.mgrid[0:height, 0:width]
-    frame = np.dstack(
-        [x * 255 / width, y * 255 / height, (x + y) * 255 / (width + height)]
-    )
+    frame = np.dstack([x * 255 / width, y * 255 / height, (x + y) * 255 / (width + height)])
     return np.clip(frame + rng.normal(0, 6, frame.shape), 0, 255).astype(np.uint8)
 
 
@@ -40,10 +38,8 @@ def encoders() -> dict:
     try:
         import simplejpeg
 
-        found["simplejpeg " + simplejpeg.__version__] = lambda f: (
-            simplejpeg.encode_jpeg(
-                np.ascontiguousarray(f), quality=QUALITY, colorspace="BGR"
-            )
+        found["simplejpeg " + simplejpeg.__version__] = lambda f: simplejpeg.encode_jpeg(
+            np.ascontiguousarray(f), quality=QUALITY, colorspace="BGR"
         )
     except ImportError as exc:
         print("simplejpeg unavailable:", exc)
@@ -70,9 +66,7 @@ def main() -> None:
                 out = frame if (sw, sh) == (ow, oh) else cv2.resize(frame, (ow, oh))
                 size = len(encode(out))
                 times.append((time.perf_counter() - start) * 1000)
-            print(
-                f"| {sw}x{sh} -> {ow}x{oh} | {name} | {statistics.median(times[10:]):.2f} | {size // 1024} KiB |"
-            )
+            print(f"| {sw}x{sh} -> {ow}x{oh} | {name} | {statistics.median(times[10:]):.2f} | {size // 1024} KiB |")
 
 
 if __name__ == "__main__":

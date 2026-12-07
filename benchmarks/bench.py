@@ -104,9 +104,7 @@ def view(port: int, until: float, stats: ViewerStats) -> None:
     conn.close()
 
 
-def run_case(
-    viewers: int, seconds: float, warmup: float, fps: int, size: str, quality: int
-) -> dict:
+def run_case(viewers: int, seconds: float, warmup: float, fps: int, size: str, quality: int) -> dict:
     port = free_port()
     server = subprocess.Popen(
         [
@@ -150,9 +148,7 @@ def run_case(
         "fps_mean": statistics.mean(fps_each),
         "fps_min": min(fps_each),
         "latency_p50_ms": statistics.median(latencies) if latencies else None,
-        "latency_p95_ms": latencies[int(0.95 * (len(latencies) - 1))]
-        if latencies
-        else None,
+        "latency_p95_ms": latencies[int(0.95 * (len(latencies) - 1))] if latencies else None,
         "server_cpu_pct": 100 * cpu / wall,
         "egress_kib_s": sum(s.bytes for s in stats) / wall / 1024,
     }
@@ -164,9 +160,7 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, default=10)
     parser.add_argument("--warmup", type=float, default=2)
     parser.add_argument("--fps", type=int, default=30)
-    parser.add_argument(
-        "--size", default="640x480", help="stream output size, WIDTHxHEIGHT"
-    )
+    parser.add_argument("--size", default="640x480", help="stream output size, WIDTHxHEIGHT")
     parser.add_argument("--quality", type=int, default=50)
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
@@ -178,20 +172,13 @@ def main() -> None:
         "opencv": cv2.__version__,
         "machine": f"{platform.system()} {platform.machine()}, {os.cpu_count()} CPUs",
     }
-    results = [
-        run_case(n, args.seconds, args.warmup, args.fps, args.size, args.quality)
-        for n in args.viewers
-    ]
+    results = [run_case(n, args.seconds, args.warmup, args.fps, args.size, args.quality) for n in args.viewers]
     env["stream"] = f"{args.size} q{args.quality} @ {args.fps} fps"
     print(json.dumps(env))
     print("| Viewers | fps mean (min) | Latency p50 / p95 | Server CPU | Egress |")
     print("|---|---|---|---|---|")
     for r in results:
-        lat = (
-            f"{r['latency_p50_ms']:.0f} / {r['latency_p95_ms']:.0f} ms"
-            if r["latency_p50_ms"] is not None
-            else "n/a"
-        )
+        lat = f"{r['latency_p50_ms']:.0f} / {r['latency_p95_ms']:.0f} ms" if r["latency_p50_ms"] is not None else "n/a"
         print(
             f"| {r['viewers']} | {r['fps_mean']:.1f} ({r['fps_min']:.1f}) of {r['target_fps']} | {lat} "
             f"| {r['server_cpu_pct']:.0f}% | {r['egress_kib_s']:.0f} KiB/s |"

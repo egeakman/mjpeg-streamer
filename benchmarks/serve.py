@@ -52,9 +52,7 @@ def produce(stream: Stream, fps: float, stop: threading.Event) -> None:
     next_at = time.perf_counter()
     i = 0
     while not stop.is_set():
-        stream.set_frame(
-            stamp(frames[i % len(frames)], int(time.time() * 1000) & 0xFFFFFFFF)
-        )
+        stream.set_frame(stamp(frames[i % len(frames)], int(time.time() * 1000) & 0xFFFFFFFF))
         i += 1
         next_at += interval
         time.sleep(max(0.0, next_at - time.perf_counter()))
@@ -69,9 +67,7 @@ def main() -> None:
     args = parser.parse_args()
     width, height = (int(v) for v in args.size.split("x"))
 
-    stream = Stream(
-        "bench", size=(width, height), quality=args.quality, fps=int(args.fps)
-    )
+    stream = Stream("bench", size=(width, height), quality=args.quality, fps=int(args.fps))
     server = Server("127.0.0.1", args.port)
     server.add_stream(stream)
     stop = threading.Event()

@@ -33,24 +33,14 @@ def test_stream_names_hide_credentials_and_queries():
 
 
 def test_safe_source_hides_credentials_inside_pipelines():
-    pipeline = (
-        "rtspsrc location=rtsp://admin:hunter2@10.0.0.5/live ! decodebin ! appsink"
-    )
-    assert (
-        safe_source(pipeline)
-        == "rtspsrc location=rtsp://10.0.0.5/live ! decodebin ! appsink"
-    )
-    assert (
-        safe_source("rtsp://admin:hunter2@10.0.0.5:554/live?x=1")
-        == "rtsp://10.0.0.5:554/live"
-    )
+    pipeline = "rtspsrc location=rtsp://admin:hunter2@10.0.0.5/live ! decodebin ! appsink"
+    assert safe_source(pipeline) == "rtspsrc location=rtsp://10.0.0.5/live ! decodebin ! appsink"
+    assert safe_source("rtsp://admin:hunter2@10.0.0.5:554/live?x=1") == "rtsp://10.0.0.5:554/live"
     assert safe_source(3) == "3"
-    assert safe_source(
-        "rtspsrc location=rtsp://cam/x user-id=admin user-pw=hunter2 ! appsink"
-    ) == ("rtspsrc location=rtsp://cam/x user-id=*** user-pw=*** ! appsink")
-    assert "hunter2" not in safe_source(
-        "rtspsrc location=rtsp://admin:hun@ter2@cam/x ! appsink"
+    assert safe_source("rtspsrc location=rtsp://cam/x user-id=admin user-pw=hunter2 ! appsink") == (
+        "rtspsrc location=rtsp://cam/x user-id=*** user-pw=*** ! appsink"
     )
+    assert "hunter2" not in safe_source("rtspsrc location=rtsp://admin:hun@ter2@cam/x ! appsink")
     assert safe_source("rtsp://admin:hun@ter2@cam/live") == "rtsp://cam/live"
     # Xiongmai/XMEye cameras put the credentials in the path
     xm = "rtsp://10.0.0.5:554/user=admin&password=hunter2&channel=1&stream=0.sdp?real_stream"
@@ -60,9 +50,7 @@ def test_safe_source_hides_credentials_inside_pipelines():
 def test_stream_names_match_2024_for_ordinary_sources():
     assert stream_name("ender 3 pro", "video file.mp4") == "ender_3_pro_video_file_mp4"
     assert stream_name("source", 0) == "source_0"
-    assert (
-        stream_name("cam", "rtsp://10.0.0.5:554/live") == "cam_rtsp_10_0_0_5_554_live"
-    )
+    assert stream_name("cam", "rtsp://10.0.0.5:554/live") == "cam_rtsp_10_0_0_5_554_live"
 
 
 def test_long_names_stay_valid_and_distinct():
@@ -74,24 +62,13 @@ def test_long_names_stay_valid_and_distinct():
 
 def test_long_name_suffix_ignores_credentials():
     url = "rtsp://{}@camera/" + "x" * 100
-    assert stream_name("cam", url.format("admin:one")) == stream_name(
-        "cam", url.format("admin:two")
-    )
+    assert stream_name("cam", url.format("admin:one")) == stream_name("cam", url.format("admin:two"))
 
 
 def run_cli(cwd, *args, env=None):
     port = free_port()
     proc = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "mjpeg_streamer.cli",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(port),
-            *args,
-        ],
+        [sys.executable, "-m", "mjpeg_streamer.cli", "--host", "127.0.0.1", "--port", str(port), *args],
         cwd=cwd,
         env={**os.environ, "PYTHONUNBUFFERED": "1", **(env or {})},
         stdout=subprocess.PIPE,
@@ -109,15 +86,8 @@ def write_video(path, frames: int = 30, fps: float = 15) -> None:
 
 
 def test_colliding_names_get_a_number():
-    names = unique_names(
-        "cam", ["a.mp4", "a-mp4", "rtsp://h/live?channel=1", "rtsp://h/live?channel=2"]
-    )
-    assert list(names) == [
-        "cam_a_mp4",
-        "cam_a_mp4_2",
-        "cam_rtsp_h_live",
-        "cam_rtsp_h_live_2",
-    ]
+    names = unique_names("cam", ["a.mp4", "a-mp4", "rtsp://h/live?channel=1", "rtsp://h/live?channel=2"])
+    assert list(names) == ["cam_a_mp4", "cam_a_mp4_2", "cam_rtsp_h_live", "cam_rtsp_h_live_2"]
 
 
 def test_long_colliding_names_stay_valid():
@@ -128,9 +98,7 @@ def test_long_colliding_names_stay_valid():
 
 
 def test_credentials_never_reach_the_index_or_console(tmp_path):
-    proc, port = run_cli(
-        tmp_path, "-s", "rtsp://admin:hunter2@127.0.0.1:9/live", "--log-level", "info"
-    )
+    proc, port = run_cli(tmp_path, "-s", "rtsp://admin:hunter2@127.0.0.1:9/live", "--log-level", "info")
     try:
         wait_for_port(port)
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
@@ -159,10 +127,7 @@ def test_sources_keep_their_order(tmp_path):
     assert out.index("source_b_avi") < out.index("source_a_avi")
 
 
-@pytest.mark.skipif(
-    sys.platform == "win32",
-    reason="SIGINT is not how Ctrl+C reaches a process on Windows",
-)
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGINT is not how Ctrl+C reaches a process on Windows")
 def test_ctrl_c_exits_cleanly(tmp_path):
     write_video(tmp_path / "clip.avi")
     proc, port = run_cli(tmp_path, "-s", "clip.avi", "--loop")

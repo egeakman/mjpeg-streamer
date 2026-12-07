@@ -13,9 +13,7 @@ sizes = st.tuples(st.integers(1, 640), st.integers(1, 480))
 
 
 @settings(max_examples=60, deadline=None)
-@given(
-    size=sizes, quality=st.integers(-50, 200), channels=st.sampled_from([None, 1, 3, 4])
-)
+@given(size=sizes, quality=st.integers(-50, 200), channels=st.sampled_from([None, 1, 3, 4]))
 def test_any_valid_frame_is_served_at_the_configured_size(size, quality, channels):
     shape = (37, 53) if channels is None else (37, 53, channels)
     stream = Stream("cam", size=size, quality=quality)
@@ -25,11 +23,7 @@ def test_any_valid_frame_is_served_at_the_configured_size(size, quality, channel
 
 
 @settings(max_examples=60, deadline=None)
-@given(
-    frame=arrays(
-        np.uint8, st.tuples(st.integers(1, 64), st.integers(1, 64), st.just(3))
-    )
-)
+@given(frame=arrays(np.uint8, st.tuples(st.integers(1, 64), st.integers(1, 64), st.just(3))))
 def test_native_size_is_kept_for_any_frame(frame):
     stream = Stream("cam")
     stream.set_frame(frame)

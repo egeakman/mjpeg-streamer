@@ -115,9 +115,7 @@ def test_full_on_demand_opens_with_viewers_and_closes_after_grace(fake_cv2):
         assert wait_for(lambda: opened[0].released), "closed after the grace period"
         assert stream._frame is not None, "viewers keep seeing the last frame"
         stream._viewers_changed(1)
-        assert wait_for(lambda: len(opened) == 2 and opened[1].reads > 5), (
-            "reopened when a viewer returns"
-        )
+        assert wait_for(lambda: len(opened) == 2 and opened[1].reads > 5), "reopened when a viewer returns"
 
 
 def test_full_on_demand_keeps_the_source_if_a_viewer_returns_within_grace(fake_cv2):
@@ -140,9 +138,7 @@ def test_lost_live_source_reconnects(fake_cv2):
     opened, behaviour = fake_cv2
     behaviour["fail_after"] = 5
     with ManagedStream("cam", 0):
-        assert wait_for(lambda: len(opened) >= 2), (
-            "a new capture is opened after the old one fails"
-        )
+        assert wait_for(lambda: len(opened) >= 2), "a new capture is opened after the old one fails"
         assert opened[0].released
 
 
@@ -172,13 +168,8 @@ def test_unopenable_source_retries_with_back_off(fake_cv2, caplog):
 
 def test_unreadable_source_backs_off(fake_cv2, caplog):
     opened, behaviour = fake_cv2
-    behaviour["fail_after"] = (
-        0  # opens, but every read fails (e.g. a camera busy in another app)
-    )
-    with (
-        caplog.at_level(logging.DEBUG, logger="mjpeg_streamer.managed"),
-        ManagedStream("cam", 0) as stream,
-    ):
+    behaviour["fail_after"] = 0  # opens, but every read fails (e.g. a camera busy in another app)
+    with caplog.at_level(logging.DEBUG, logger="mjpeg_streamer.managed"), ManagedStream("cam", 0) as stream:
         time.sleep(1.7)  # attempts at about 0, 0.5 and 1.5 s
         stream.stop()
     assert 2 <= len(opened) <= 4
@@ -216,27 +207,19 @@ def test_unreadable_looping_file_does_not_spin(fake_cv2, tmp_path):
     clip.write_bytes(b"")
     with ManagedStream("clip", str(clip), loop=True):
         time.sleep(0.3)
-    assert total_reads(opened) == 5, (
-        "three frames, one failed read, one rewind, then the end"
-    )
+    assert total_reads(opened) == 5, "three frames, one failed read, one rewind, then the end"
 
 
 def test_cameras_capture_at_the_stream_size(fake_cv2):
     opened, _ = fake_cv2
     with ManagedStream("cam", 0, size=(640, 480)):
         assert wait_for(lambda: opened)
-    assert opened[0].props == {
-        cv2.CAP_PROP_FRAME_WIDTH: 640,
-        cv2.CAP_PROP_FRAME_HEIGHT: 480,
-    }
+    assert opened[0].props == {cv2.CAP_PROP_FRAME_WIDTH: 640, cv2.CAP_PROP_FRAME_HEIGHT: 480}
 
 
 def test_urls_and_unsized_cameras_keep_their_own_size(fake_cv2):
     opened, _ = fake_cv2
-    with (
-        ManagedStream("url", "rtsp://camera/live", size=(640, 480)),
-        ManagedStream("native", 0),
-    ):
+    with ManagedStream("url", "rtsp://camera/live", size=(640, 480)), ManagedStream("native", 0):
         assert wait_for(lambda: len(opened) == 2)
     assert all(not capture.props for capture in opened)
 

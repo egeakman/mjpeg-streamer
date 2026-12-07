@@ -20,13 +20,8 @@ stream = Stream("smoke", size=(320, 240), quality=60)
 stream.set_frame(np.full((480, 640, 3), 128, np.uint8))
 with Server("127.0.0.1", 0) as server:
     server.add_stream(stream)
-    with urllib.request.urlopen(
-        f"http://127.0.0.1:{server.port}/smoke", timeout=10
-    ) as response:
-        assert (
-            response.headers["Content-Type"]
-            == "multipart/x-mixed-replace;boundary=image-boundary"
-        )
+    with urllib.request.urlopen(f"http://127.0.0.1:{server.port}/smoke", timeout=10) as response:
+        assert response.headers["Content-Type"] == "multipart/x-mixed-replace;boundary=image-boundary"
         data = b""
         while b"\xff\xd9" not in data:  # read until the end of the first JPEG
             chunk = response.read1(65536)

@@ -36,10 +36,7 @@ class FakeCamera:
     def read(self):
         time.sleep(1 / 60)
         self.frames += 1
-        if (
-            threading.current_thread() is threading.main_thread()
-            and not FakeCamera.on_main_thread_frames(self.frames)
-        ):
+        if threading.current_thread() is threading.main_thread() and not FakeCamera.on_main_thread_frames(self.frames):
             return False, None  # the camera "ends", so the example's loop stops
         frame = np.zeros((480, 640, 3), np.uint8)
         frame[:, :, 1] = self.frames % 256
@@ -109,12 +106,8 @@ def test_example_serves_every_stream_it_creates(path, monkeypatch):
 
     runpy.run_path(str(path), run_name="__main__")
 
-    assert checked, (
-        "the example never read frames or waited for Enter, so nothing was checked"
-    )
-    assert not any(server.is_running() for server in servers), (
-        "every server is stopped at the end"
-    )
+    assert checked, "the example never read frames or waited for Enter, so nothing was checked"
+    assert not any(server.is_running() for server in servers), "every server is stopped at the end"
 
 
 @pytest.mark.parametrize("doc", ["README.md", "MIGRATION.md"])
