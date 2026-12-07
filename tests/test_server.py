@@ -4,6 +4,7 @@ import asyncio
 import http.client
 import logging
 import socket
+import sys
 import threading
 import time
 import warnings
@@ -78,7 +79,9 @@ def test_stop_disconnects_viewers_and_returns_quickly(running):
         with pytest.raises((EOFError, ConnectionError, http.client.IncompleteRead)):
             for _ in range(100):
                 v.next_part()
-    with pytest.raises(ConnectionRefusedError):
+    # Nothing listens any more. Windows keeps retrying a refused connection for a while, so the timeout ends first.
+    refused = (ConnectionRefusedError, TimeoutError) if sys.platform == "win32" else ConnectionRefusedError
+    with pytest.raises(refused):
         socket.create_connection(("127.0.0.1", port), timeout=1)
     assert stream._viewer_count() == 0
     assert stream._fanouts == {}, "no fan-out may outlive its event loop"
