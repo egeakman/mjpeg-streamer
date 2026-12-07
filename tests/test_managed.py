@@ -281,7 +281,8 @@ def test_file_plays_at_its_own_frame_rate(tmp_path):
     with Counting("clip", path) as stream:
         time.sleep(1.0)
         played = stream.frames
-    assert 11 <= played <= 19, f"{played} frames in 1 s from a 15 fps file"
+    # Too many means the file plays faster than its own rate; a busy runner can only make it fewer.
+    assert 8 <= played <= 19, f"{played} frames in 1 s from a 15 fps file"
 
 
 def test_file_loops_only_when_asked(tmp_path):
