@@ -122,8 +122,8 @@ def count_parts(v, seconds: float) -> int:
 
 def assert_rate(parts: int, expected: float, label: str = "") -> None:
     """A busy CI runner only ever slows delivery down. So the upper bound is tight (a leaking cap, or repeats),
-    and the lower bound only catches a stalled or badly drifting stream."""
-    assert 0.8 * expected <= parts <= 1.05 * expected + 1, f"{label}{parts} parts, expected about {expected:.0f}"
+    and the lower bound only catches a stalled stream: a GitHub macOS runner has delivered 60% of the rate."""
+    assert 0.5 * expected <= parts <= 1.05 * expected + 1, f"{label}{parts} parts, expected about {expected:.0f}"
 
 
 def test_new_frames_are_delivered_at_the_target_fps(serve, viewer):
