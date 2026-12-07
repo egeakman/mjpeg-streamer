@@ -85,7 +85,7 @@ class ManagedStream(Stream):
         super().__init__(name, size=size, quality=quality, fps=fps)
         if isinstance(source, bool) or not isinstance(source, (int, str)):
             raise TypeError(f"source must be a camera index or a path/URL string, got {source!r}")
-        if isinstance(source, int) and source < 0 or isinstance(source, str) and not source:
+        if (isinstance(source, int) and source < 0) or (isinstance(source, str) and not source):
             raise ValueError(f"source must be a camera index >= 0 or a non-empty string, got {source!r}")
         if mode not in MODES:
             raise ValueError(f"mode must be one of {', '.join(MODES)}, got {mode!r}")

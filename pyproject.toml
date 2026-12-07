@@ -66,15 +66,7 @@ dev = [
 
 [tool.ruff]
 line-length = 120
-lint.ignore = [
-  "EM101",  # Exception must not use a string literal
-  "EM102",  # Exception must not use an f-string literal
-  "FBT001", # Boolean-typed positional argument in function definition
-  "S104",   # Binding to all interfaces: intended when the user asks for it (RULE-018)
-  "T201",   # `print` found | TODO: migrate to logging (Phase 3)
-  "TID252", # Relative imports are banned | __init__.py
-  "TRY003", # Avoid specifying long messages outside the exception class
-]
+lint.select = [ "ASYNC", "B", "E", "F", "I", "PYI", "RUF", "SIM", "UP" ]
 
 [tool.pyright]
 venv = ".venv"

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextlib
 import logging
 import os
 import queue
@@ -64,7 +65,7 @@ class _EncoderPool:
                 continue
             try:
                 result = fn(*args)
-            except BaseException as exc:  # noqa: BLE001 - delivered to whoever awaits the future
+            except BaseException as exc:  # delivered to whoever awaits the future
                 future.set_exception(exc)
             else:
                 future.set_result(result)
@@ -357,10 +358,8 @@ class Stream:
             self._frame_seq += 1
             fanouts = list(self._fanouts.values())
         for fanout in fanouts:  # one wake-up per server loop, not per viewer
-            try:
+            with contextlib.suppress(RuntimeError):  # that loop has closed
                 fanout.loop.call_soon_threadsafe(fanout.wake)
-            except RuntimeError:  # that loop has closed
-                pass
 
     def latest_frame(self) -> np.ndarray:
         """The latest frame, or the black placeholder if none was set yet."""

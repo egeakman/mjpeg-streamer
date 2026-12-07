@@ -92,10 +92,8 @@ class _Run:
         """Ask the run to stop; call with the server's lock held."""
         self.stop_requested = True
         if self.loop is not None and self.stop_event is not None:
-            try:
+            with contextlib.suppress(RuntimeError):  # the loop already ended
                 self.loop.call_soon_threadsafe(self.stop_event.set)
-            except RuntimeError:  # the loop already ended
-                pass
 
 
 _RUN_KEY = web.AppKey("mjpeg_run", _Run)
