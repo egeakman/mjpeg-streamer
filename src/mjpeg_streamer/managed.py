@@ -125,9 +125,15 @@ class ManagedStream(Stream):
         return self._is_file
 
     def start(self) -> None:
-        """Start the capture thread. Does nothing if it is running."""
+        """Start the capture thread. Does nothing if it is running.
+
+        Raises:
+            RuntimeError: An earlier `stop()` has not finished, for example because a blocked read has not returned.
+        """
         with self._cond:
             if self._capture is not None and self._capture.is_alive():
+                if self._stopping:
+                    raise RuntimeError("the stream is still stopping; call stop() again before starting it")
                 return
             self._stopping = False
             self._capture = threading.Thread(target=self._capture_loop, name=f"mjpeg-capture:{self.name}", daemon=True)

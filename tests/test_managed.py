@@ -29,6 +29,9 @@ class FakeCapture:
         return bool(self.behaviour.get("open_ok", True))
 
     def read(self):
+        gate = self.behaviour.get("gate")
+        if gate is not None:
+            gate.wait()
         time.sleep(0.005)  # a camera delivering about 200 frames per second
         self.reads += 1
         if self.reads > self.behaviour.get("fail_after", 10**9):
@@ -118,6 +121,23 @@ def test_full_on_demand_opens_with_viewers_and_closes_after_grace(fake_cv2):
         assert stream._frame is not None, "viewers keep seeing the last frame"
         stream._viewers_changed(1)
         assert wait_for(lambda: len(opened) == 2 and opened[1].reads > 5), "reopened when a viewer returns"
+
+
+def test_start_raises_while_a_timed_out_stop_is_still_running(fake_cv2):
+    opened, behaviour = fake_cv2
+    gate = threading.Event()
+    behaviour["gate"] = gate
+    stream = ManagedStream("cam", 0)
+    stream.start()
+    assert wait_for(lambda: len(opened) == 1)
+    stream.stop(timeout=0.1)
+    with pytest.raises(RuntimeError, match="still stopping"):
+        stream.start()
+    gate.set()
+    stream.stop()
+    stream.start()
+    assert wait_for(lambda: len(opened) == 2), "a finished stop lets the stream start again"
+    stream.stop()
 
 
 def test_full_on_demand_keeps_the_source_if_a_viewer_returns_within_grace(fake_cv2):
