@@ -1,7 +1,6 @@
 # mjpeg-streamer
 
 [![PyPI](https://img.shields.io/pypi/v/mjpeg-streamer)](https://pypi.org/project/mjpeg-streamer/)
-[![Python](https://img.shields.io/pypi/pyversions/mjpeg-streamer)](https://pypi.org/project/mjpeg-streamer/)
 [![Tests](https://github.com/egeakman/mjpeg-streamer/actions/workflows/tests.yml/badge.svg)](https://github.com/egeakman/mjpeg-streamer/actions/workflows/tests.yml)
 [![License](https://img.shields.io/pypi/l/mjpeg-streamer)](https://github.com/egeakman/mjpeg-streamer/blob/main/LICENSE)
 
