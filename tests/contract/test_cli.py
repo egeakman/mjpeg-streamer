@@ -24,7 +24,8 @@ import cv2
 _real = cv2.VideoCapture
 
 def _recording(source, *args, **kwargs):
-    print("OPEN", type(source).__name__, repr(source), flush=True)
+    sys.stdout.write(f"OPEN {type(source).__name__} {source!r}\\n")  # one write, so the banner cannot split it
+    sys.stdout.flush()
     return _real(source if isinstance(source, str) else "no-such-device.avi", *args, **kwargs)
 
 cv2.VideoCapture = _recording
