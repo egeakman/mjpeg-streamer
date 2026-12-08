@@ -42,10 +42,10 @@ The stream plays at <http://localhost:8080/my_camera>. The index at <http://loca
 ```python
 from mjpeg_streamer import ManagedStream, Server
 
-camera = ManagedStream("camera", 0, size=(640, 480), mode="full-on-demand")
+stream = ManagedStream("camera", source=0, size=(640, 480), mode="full-on-demand")
 
-with camera, Server("localhost", 8080) as server:
-    server.add_stream(camera)
+with stream, Server("localhost", 8080) as server:
+    server.add_stream(stream)
     input("Press Enter to stop\n")
 ```
 

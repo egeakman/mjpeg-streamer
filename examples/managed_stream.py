@@ -6,9 +6,9 @@ leaves.
 
 from mjpeg_streamer import ManagedStream, Server
 
-camera = ManagedStream("camera", 0, size=(640, 480), mode="full-on-demand")
+stream = ManagedStream("camera", source=0, size=(640, 480), mode="full-on-demand")
 
-with camera, Server("localhost", 8080) as server:
-    server.add_stream(camera)
-    print("Streaming at", server.urls()[0] + camera.name)
+with stream, Server("localhost", 8080) as server:
+    server.add_stream(stream)
+    print("Streaming at", server.urls()[0] + stream.name)
     input("Press Enter to stop\n")

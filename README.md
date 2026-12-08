@@ -34,10 +34,10 @@ From Python:
 ```python
 from mjpeg_streamer import ManagedStream, Server
 
-camera = ManagedStream("camera", 0, size=(640, 480))
+stream = ManagedStream("camera", source=0, size=(640, 480))
 
-with camera, Server("localhost", 8080) as server:
-    server.add_stream(camera)
+with stream, Server("localhost", 8080) as server:
+    server.add_stream(stream)
     input("Streaming at http://localhost:8080/camera, press Enter to stop\n")
 ```
 
