@@ -54,6 +54,6 @@ All `2024.2.8` options still work.
 |---|---|
 | Stream names of URLs | Without passwords or query strings. Names that would clash get `_2`, `_3`, and so on. |
 | Lost cameras and streams | Reopened automatically |
-| Video files | Play at their own frame rate. `--loop` restarts them. |
+| Local video files | Play at their own frame rate. `--loop` restarts them. |
 | Ctrl+C, SIGTERM | Release every source and exit with status 0 |
 | New options | `--mode`, `--grace`, `--loop`, `--auth`, `--allowed-hosts`, `--tls-cert`, `--tls-key`, `--log-level`, `--version` |

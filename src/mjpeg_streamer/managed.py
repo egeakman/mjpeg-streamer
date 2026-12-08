@@ -25,6 +25,10 @@ _USERINFO = re.compile(r"://[^/\s]*@")  # up to the last "@", so a password cont
 _SECRET_PROPERTY = re.compile(r"(?i)\b(user-?pw|user-?id|passw(?:or)?d|pwd|token|key)=\S+")
 
 
+def _is_local_file(source: int | str) -> bool:
+    return isinstance(source, str) and "://" not in source and os.path.isfile(source)
+
+
 def safe_source(source: int | str) -> str:
     """Return `source` without credentials, for stream names and logs.
 
@@ -48,7 +52,8 @@ class ManagedStream(Stream):
     """A `Stream` that reads its own frames from a camera, video file or network stream.
 
     A background thread reads the source with OpenCV. Cameras and network streams reconnect with back-off
-    after errors. Video files play at their own frame rate.
+    after errors. Local video files play at their own frame rate. Remote video files and image sequences play as
+    fast as they decode and start over when they end.
 
     | `mode` | Source | Read |
     |---|---|---|
@@ -65,7 +70,7 @@ class ManagedStream(Stream):
         quality: As for `Stream`.
         fps: As for `Stream`.
         mode: `"always"`, `"fast-on-demand"` or `"full-on-demand"`.
-        loop: Restart a video file from the beginning when it ends.
+        loop: Restart a local video file from the beginning when it ends.
         grace: Seconds without viewers before `"full-on-demand"` closes the source.
         warmup_frames: Frames dropped after a live source opens or resumes.
 
@@ -100,7 +105,7 @@ class ManagedStream(Stream):
             raise ValueError(f"warmup_frames must be an int >= 0, got {warmup_frames!r}")
         self._source = source
         self._shown = safe_source(source)
-        self._is_file = isinstance(source, str) and "://" not in source and os.path.isfile(source)
+        self._is_file = _is_local_file(source)
         self._is_camera = isinstance(source, int) or source.startswith("/dev/")
         self._mode = mode
         self._loop = bool(loop)
@@ -121,7 +126,10 @@ class ManagedStream(Stream):
 
     @property
     def is_file(self) -> bool:
-        """Whether the source is an existing video file, which plays at its own frame rate."""
+        """Whether the source is a local video file, which plays at its own frame rate.
+
+        The stream checks this each time it opens the source.
+        """
         return self._is_file
 
     def start(self) -> None:
@@ -197,6 +205,7 @@ class ManagedStream(Stream):
                 log.info("Stream %r: no viewers for %s s; source closed", self.name, self._grace)
 
     def _open(self) -> cv2.VideoCapture | None:
+        self._is_file = _is_local_file(self._source)
         capture = cv2.VideoCapture(self._source)
         if not capture.isOpened():
             capture.release()
@@ -240,7 +249,8 @@ class ManagedStream(Stream):
                         log.info("Stream %r: source opened after %d failed attempts", self.name, failures)
                     failures, resumed = 0, True
                     native_fps = capture.get(cv2.CAP_PROP_FPS) if self.is_file else 0
-                    frame_interval = 1 / native_fps if native_fps and native_fps > 0 else 1 / self.fps
+                    # A broken header can report 0, NaN, infinity or a clock rate such as 90000 as the frame rate.
+                    frame_interval = 1 / native_fps if 0 < native_fps <= 1000 else 1 / self.fps
                     next_frame_at = time.monotonic()
                     rewound = False
                 if resumed and not self.is_file:

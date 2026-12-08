@@ -55,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="always",
         help="When sources are read: always, or only while watched (fast keeps them open, full closes them)",
     )
-    parser.add_argument("--loop", action="store_true", help="Restart video files when they end")
+    parser.add_argument("--loop", action="store_true", help="Restart local video files when they end")
     parser.add_argument(
         "--grace", type=float, default=5.0, help="Seconds without viewers before full-on-demand closes a source"
     )

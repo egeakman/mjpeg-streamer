@@ -1,6 +1,7 @@
 """ManagedStream's capture thread, reconnects, file pacing and on-demand modes."""
 
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -43,7 +44,7 @@ class FakeCapture:
         return True
 
     def get(self, prop) -> float:
-        return 0.0
+        return float(self.behaviour.get("props", {}).get(prop, 0.0))
 
     def set(self, prop, value) -> bool:
         self.props[prop] = value
@@ -287,6 +288,31 @@ def write_video(path, frames: int, fps: float) -> str:
         writer.write(np.full((48, 64, 3), (i * 9) % 255, np.uint8))
     writer.release()
     return str(path)
+
+
+def test_a_file_created_after_the_stream_plays_as_a_file(tmp_path, caplog):
+    path = tmp_path / "late.avi"
+    stream = ManagedStream("late", str(path))
+    assert not stream.is_file
+    with caplog.at_level(logging.INFO, logger="mjpeg_streamer"), stream:
+        time.sleep(0.2)
+        os.replace(write_video(tmp_path / "writing.avi", frames=10, fps=20), path)
+        assert wait_for(lambda: "ended; showing its last frame" in caplog.text, timeout=10)
+        assert stream.is_file
+    assert "reconnecting" not in caplog.text
+
+
+@pytest.mark.parametrize("header_fps", [float("inf"), float("nan"), 90000.0])
+def test_a_broken_file_frame_rate_falls_back_to_the_stream_fps(fake_cv2, tmp_path, header_fps):
+    opened, behaviour = fake_cv2
+    behaviour["props"] = {cv2.CAP_PROP_FPS: header_fps}
+    path = tmp_path / "broken.avi"
+    path.write_bytes(b"")
+    with ManagedStream("clip", str(path), fps=10):
+        assert wait_for(lambda: len(opened) == 1)
+        time.sleep(0.5)
+        reads = total_reads(opened)
+    assert 2 <= reads <= 20, f"{reads} reads in 0.5 s at fps=10"
 
 
 class Counting(ManagedStream):

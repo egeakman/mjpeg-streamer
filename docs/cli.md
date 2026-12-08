@@ -26,7 +26,7 @@ http://localhost:8080/ender_3_pro_video_file_mp4
 | `--fps` | `30` | Most frames per second sent to each viewer |
 | `--mode` | `always` | `always`, `fast-on-demand` or `full-on-demand`, see [on-demand capture](library.md#on-demand-capture) |
 | `--grace` | `5` | Seconds without viewers before `full-on-demand` closes a source |
-| `--loop` | off | Restart video files when they end |
+| `--loop` | off | Restart local video files when they end |
 | `--auth USER:PASSWORD` | off | Require HTTP Basic authentication. `MJPEG_STREAMER_AUTH` works too and stays out of the process list. |
 | `--tls-cert`, `--tls-key` | off | Serve HTTPS with this certificate and key, in PEM format |
 | `--show-bandwidth` | off | Show each stream's outgoing bandwidth |
@@ -39,7 +39,8 @@ http://localhost:8080/ender_3_pro_video_file_mp4
 |---|---|---|
 | Camera index | `0`, `1` | Captured at `--width` x `--height`. Reopened after errors. |
 | Device path | `/dev/video2` | Like a camera index |
-| Video file | `clip.mp4` | Plays at its own frame rate. `--loop` restarts it. |
+| Local video file | `clip.mp4` | Plays at its own frame rate. `--loop` restarts it. |
+| Remote video file, image sequence | `https://host/clip.mp4`, `img_%04d.png` | Plays as fast as it decodes and starts over when it ends |
 | URL or pipeline | `rtsp://user:pass@cam/live` | Reopened after errors |
 
 - Streams are named `<prefix>_<source>`, with punctuation as `_`, so `-s 0 --prefix cam` serves `/cam_0`.
