@@ -1,12 +1,5 @@
 name: Publish
 
-# Trusted publishing: no tokens are stored. Each target needs a trusted publisher on its index that points at this
-# repository, this workflow file ("publish.yml") and the environment named below ("testpypi" or "pypi").
-#
-# - Run it by hand (Actions > Publish > Run workflow) to publish a `YYYY.M.D.devN` build to TestPyPI and check that
-#   it installs and streams on Python 3.10 and 3.15.
-# - Publishing a GitHub release whose tag equals the version in pyproject.toml publishes that version to PyPI.
-
 on:
   workflow_dispatch:
   release:
@@ -105,9 +98,9 @@ jobs:
           PYTHON: ${{ matrix.python }}
         run: |
           uv venv --python "$PYTHON" .smoke
-          # Dependencies from PyPI, only mjpeg-streamer from TestPyPI (TestPyPI's copies of other packages are not trusted).
+          # Only mjpeg-streamer comes from TestPyPI, where anyone can upload packages under any free name
           uv pip install --python .smoke -r pyproject.toml --extra opencv
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do  # a new upload can take a few minutes to appear in the index
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
             uv pip install --python .smoke --refresh --no-deps --index-url https://test.pypi.org/simple/ "mjpeg-streamer==$VERSION" && break
             if [ "$attempt" = 10 ]; then exit 1; fi
             sleep 30
