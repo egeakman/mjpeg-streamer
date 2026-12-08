@@ -56,7 +56,7 @@ Removed in the first release on or after 2028-01-01.
 - Cameras slower than `fps` play smoothly, because each frame goes out as it arrives instead of on a fixed clock.
 - A still frame is resent once a second instead of `fps` times.
 - Capture runs on its own thread ([#17](https://github.com/egeakman/mjpeg-streamer/issues/17)).
-- Index links work from any address as proposed by [@scorbett123](https://github.com/scorbett123) in [#30](https://github.com/egeakman/mjpeg-streamer/pull/30).
+- Index links work from any address ([#30](https://github.com/egeakman/mjpeg-streamer/pull/30)).
 - Disconnecting viewers no longer log errors.
 - The CLI keeps the order of sources, idles without CPU, exits with status 0 on Ctrl+C or SIGTERM after releasing
   every source, and keeps passwords and query strings out of names, the page and the log.
@@ -94,3 +94,15 @@ Removed in the first release on or after 2028-01-01.
 | Server CPU | CPU time of the server process, frame producer included, as a share of one core |
 | Latency | From `set_frame()` to the viewer having decoded the frame, sampled on every 5th frame |
 | First frame | From a viewer connecting to its first frame from the source. `full-on-demand` opens the file at that moment. |
+
+### Thank yous
+
+Thank you to the people whose ideas are in this release:
+
+- [@lapociampi](https://github.com/lapociampi), whose on-demand code inspired the `fast-on-demand` and `full-on-demand`
+  modes ([#5](https://github.com/egeakman/mjpeg-streamer/issues/5)).
+- [@truher](https://github.com/truher), who suggested dropping the `netifaces` dependency, which doesn't ship wheels for any Python version we support
+  ([#29](https://github.com/egeakman/mjpeg-streamer/issues/29)).
+- [@scorbett123](https://github.com/scorbett123), who proposed relative links on the index page ([#30](https://github.com/egeakman/mjpeg-streamer/pull/30)).
+
+Thanks also to the [FIRST](https://www.firstinspires.org/) robotics teams using mjpeg-streamer on their robots. I wrote it for my own team's Jetson Nano years ago, and figured it was worth maintaining if teams are still running it :)
