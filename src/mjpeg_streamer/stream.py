@@ -7,21 +7,18 @@ import concurrent.futures
 import contextlib
 import functools
 import logging
-import os
-import queue
-import re
 import threading
 import time
-import warnings
 from collections import deque
-from collections.abc import Callable
-from numbers import Real
-from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 import numpy as np
 import numpy.typing as npt
 
 from ._cv2 import cv2
+from ._deprecation import deprecated
+from ._encoder import PART_TRAILER, encoder_pool, jpeg_part
+from ._validation import check_fps, check_frame, check_name, check_quality, check_size
 
 if TYPE_CHECKING:
     from cv2.typing import MatLike
@@ -30,148 +27,9 @@ __all__ = ["Stream"]
 
 log: logging.Logger = logging.getLogger(__name__)
 
-_T = TypeVar("_T")
 _Image: TypeAlias = npt.NDArray[np.uint8]
 
-BOUNDARY = "image-boundary"
-_PART_HEADER = b"--" + BOUNDARY.encode() + b"\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n"
-_PART_TRAILER = b"\r\n\r\n"  # an extra CRLF after each part, as existing clients have always received
 _PLACEHOLDER_SIZE = (320, 240)  # width, height
-_MAX_SIDE = 16384
-
-
-class _EncoderPool:
-    """Daemon threads that encode JPEGs.
-
-    `concurrent.futures.ThreadPoolExecutor` refuses new work once the interpreter starts shutting down, which
-    happens while a user's non-daemon capture loop and the daemon server thread still run. These workers live
-    as long as the server thread.
-    """
-
-    def __init__(self, workers: int) -> None:
-        self._jobs: queue.SimpleQueue[Callable[[], None]] = queue.SimpleQueue()
-        for i in range(workers):
-            threading.Thread(target=self._work, name=f"mjpeg-encode-{i}", daemon=True).start()
-
-    def submit(self, fn: Callable[[], _T]) -> concurrent.futures.Future[_T]:
-        future: concurrent.futures.Future[_T] = concurrent.futures.Future()
-
-        def job() -> None:
-            if not future.set_running_or_notify_cancel():
-                return
-            try:
-                result = fn()
-            except BaseException as exc:
-                future.set_exception(exc)
-            else:
-                future.set_result(result)
-
-        self._jobs.put(job)
-        return future
-
-    def _work(self) -> None:
-        while True:
-            self._jobs.get()()
-
-
-_pool: _EncoderPool | None = None
-_pool_lock = threading.Lock()
-
-
-def _forget_pool_after_fork() -> None:
-    global _pool, _pool_lock
-    _pool, _pool_lock = None, threading.Lock()  # a forked child has none of the parent's worker threads
-
-
-if hasattr(os, "register_at_fork"):
-    os.register_at_fork(after_in_child=_forget_pool_after_fork)
-
-
-def _encoder_pool() -> _EncoderPool:
-    global _pool
-    with _pool_lock:
-        if _pool is None:
-            _pool = _EncoderPool(min(4, os.cpu_count() or 1))
-        return _pool
-
-
-REMOVAL_DATE = "2028-01-01"
-
-
-def _deprecated(old: str, new: str) -> None:
-    warnings.warn(
-        f"Stream.{old}() is deprecated and will be removed in the first release on or after {REMOVAL_DATE}; "
-        f"use Stream.{new}() instead.",
-        DeprecationWarning,
-        stacklevel=3,
-    )
-
-
-_NAME = re.compile(r"[a-z0-9_-]{1,64}")
-
-
-def _check_name(name: object) -> str:
-    """Return the stream name as a URL path segment, lower-cased with spaces as underscores."""
-    if not isinstance(name, str):
-        raise TypeError(f"name must be a string, got {type(name).__name__}")
-    normalized = name.lower().casefold().replace(" ", "_")
-    if not _NAME.fullmatch(normalized):
-        raise ValueError(
-            f"stream name {name!r} becomes {normalized!r}; it must be 1-64 characters of a-z, 0-9, '_' or '-'"
-        )
-    return normalized
-
-
-def _check_size(size: object) -> tuple[int, int] | None:
-    if size is None:
-        return None
-    if (
-        not isinstance(size, (tuple, list))
-        or len(size) != 2
-        or not all(isinstance(v, int) and not isinstance(v, bool) for v in size)
-    ):
-        raise TypeError(f"size must be None or a (width, height) pair of ints, got {size!r}")
-    width, height = size
-    if not (0 < width <= _MAX_SIDE and 0 < height <= _MAX_SIDE):
-        raise ValueError(f"size must be between 1 and {_MAX_SIDE} on each side, got {size!r}")
-    return int(width), int(height)
-
-
-def _check_quality(quality: object) -> int:
-    if not isinstance(quality, Real) or isinstance(quality, bool):
-        raise TypeError(f"quality must be a number, got {quality!r}")
-    return max(1, min(round(float(quality)), 100))
-
-
-def _check_fps(fps: object) -> float:
-    if not isinstance(fps, Real) or isinstance(fps, bool):
-        raise TypeError(f"fps must be a number, got {fps!r}")
-    value = float(fps)
-    if not 0 < value <= 1000:
-        raise ValueError(f"fps must be greater than 0 and at most 1000, got {fps!r}")
-    return value
-
-
-def _check_frame(frame: object) -> _Image:
-    if not isinstance(frame, np.ndarray):
-        raise TypeError(f"frame must be a numpy array, got {type(frame).__name__}")
-    if frame.size == 0 or frame.ndim not in (2, 3) or (frame.ndim == 3 and frame.shape[2] not in (1, 3, 4)):
-        raise ValueError(f"frame must be a non-empty HxW, HxWx1, HxWx3 or HxWx4 image, got shape {frame.shape}")
-    if frame.dtype != np.uint8:
-        raise ValueError(f"frame must have dtype uint8, got {frame.dtype}")
-    return cast("_Image", frame)
-
-
-def _jpeg_part(frame: MatLike, quality: int) -> bytes | None:
-    """Return the frame as one multipart part, or None if OpenCV cannot encode it."""
-    try:
-        ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
-    except cv2.error:
-        return None
-    if not ok or jpeg is None:
-        return None
-    body = jpeg.tobytes()
-    return (_PART_HEADER % len(body)) + body + _PART_TRAILER
 
 
 class _RateMeter:
@@ -315,12 +173,12 @@ class Stream:
     """
 
     def __init__(self, name: str, size: tuple[int, int] | None = None, quality: int = 50, fps: float = 30) -> None:
-        self.name: str = _check_name(name)
+        self.name: str = check_name(name)
         self._given_name = name
         self._lock = threading.Lock()
-        self._size = _check_size(size)
-        self._quality = _check_quality(quality)
-        self._fps = _check_fps(fps)
+        self._size = check_size(size)
+        self._quality = check_quality(quality)
+        self._fps = check_fps(fps)
         self._params = 0  # bumped whenever size or quality changes, so cached JPEGs are re-encoded
         self._frame: _Image | None = None
         self._frame_seq = 0  # 0 until the first frame arrives, while the placeholder is served
@@ -339,7 +197,7 @@ class Stream:
 
     @size.setter
     def size(self, value: tuple[int, int] | None) -> None:
-        size = _check_size(value)
+        size = check_size(value)
         with self._lock:
             self._size = size
             self._params += 1
@@ -351,7 +209,7 @@ class Stream:
 
     @quality.setter
     def quality(self, value: int) -> None:
-        quality = _check_quality(value)
+        quality = check_quality(value)
         with self._lock:
             self._quality = quality
             self._params += 1
@@ -363,7 +221,7 @@ class Stream:
 
     @fps.setter
     def fps(self, value: float) -> None:
-        self._fps = _check_fps(value)
+        self._fps = check_fps(value)
 
     def set_frame(self, frame: npt.NDArray[Any]) -> None:
         """Make `frame` the latest frame. Safe to call from any thread.
@@ -377,7 +235,7 @@ class Stream:
             TypeError: `frame` is not a numpy array.
             ValueError: `frame` is empty, has another shape, or is not `uint8`.
         """
-        frame = _check_frame(frame)
+        frame = check_frame(frame)
         with self._lock:
             self._frame = frame
             self._frame_seq += 1
@@ -403,7 +261,7 @@ class Stream:
             frame, size, quality = self._frame, self._size, self._quality
         if part is None:
             part = self._encode_part(key, frame, size, quality)
-        return part[part.index(b"\r\n\r\n") + 4 : -len(_PART_TRAILER)]
+        return part[part.index(b"\r\n\r\n") + 4 : -len(PART_TRAILER)]
 
     def get_bandwidth(self) -> float:
         """Return the bytes per second sent to all viewers of this stream over the last second."""
@@ -414,7 +272,7 @@ class Stream:
 
         Deprecated in favor of `latest_frame()`, which needs no event loop.
         """
-        _deprecated("get_frame", "latest_frame")
+        deprecated("get_frame", "latest_frame")
         return self.latest_frame()
 
     async def get_frame_processed(self) -> npt.NDArray[np.uint8]:
@@ -422,9 +280,9 @@ class Stream:
 
         Deprecated in favor of `latest_jpeg()`.
         """
-        _deprecated("get_frame_processed", "latest_jpeg")
+        deprecated("get_frame_processed", "latest_jpeg")
         part = await self._next_part()
-        body = part[part.index(b"\r\n\r\n") + 4 : -len(_PART_TRAILER)]
+        body = part[part.index(b"\r\n\r\n") + 4 : -len(PART_TRAILER)]
         return np.frombuffer(body, dtype=np.uint8)
 
     async def _next_part(self) -> bytes:
@@ -432,7 +290,7 @@ class Stream:
 
         Concurrent calls for the same frame, from any event loop, share one encode.
         """
-        pool = _encoder_pool()  # Created outside the stream lock so that starting threads cannot stall producers.
+        pool = encoder_pool()  # Created outside the stream lock so that starting threads cannot stall producers.
         with self._lock:
             key = (self._frame_seq, self._params)
             if self._part is not None and self._part_key == key:
@@ -465,7 +323,7 @@ class Stream:
         target = size or (image.shape[1], image.shape[0])
         if (image.shape[1], image.shape[0]) != target:
             image = cv2.resize(image, target)
-        part = _jpeg_part(image, quality)
+        part = jpeg_part(image, quality)
         if part is not None:
             with self._lock:
                 if self._part_key is None or key >= self._part_key:
@@ -478,7 +336,7 @@ class Stream:
             log.warning("Stream %r: JPEG encoding failed; serving the previous frame", self.name)
         if previous is not None:
             return previous
-        part = _jpeg_part(self._placeholder(size), quality)
+        part = jpeg_part(self._placeholder(size), quality)
         if part is None:
             raise RuntimeError("OpenCV cannot encode JPEG images")
         return part

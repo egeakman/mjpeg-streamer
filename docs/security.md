@@ -15,6 +15,7 @@ nginx that handles HTTPS and logins, and keep mjpeg-streamer on `localhost`. A p
 | Idle connections | Closed after 75 s without a request | |
 | Index page | Not embeddable, no referrer, no caching | |
 | Streams | Embeddable in pages on other sites | |
+| Stream names from the command line | Built from the source without its user, password, query string, a path that holds parameters, or properties such as `user-pw=` and `token=` | |
 
 ## Options
 
@@ -27,7 +28,8 @@ nginx that handles HTTPS and logins, and keep mjpeg-streamer on `localhost`. A p
 The server accepts the listed names in addition to `localhost`, `127.0.0.1`, `::1` and its listen addresses.
 
 The password uses HTTP Basic authentication, which browsers, VLC, Home Assistant and OctoPrint support. It travels
-readably over plain HTTP, so combine it with HTTPS outside your own network.
+readably over plain HTTP, so combine it with HTTPS outside your own network. The server does not slow down repeated
+guesses, so use a long random password.
 
 ## Share streams on your network
 

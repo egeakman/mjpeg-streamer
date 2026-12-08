@@ -6,7 +6,6 @@ import asyncio
 import contextlib
 import html
 import logging
-import math
 import socket
 import ssl
 import threading
@@ -17,7 +16,10 @@ from typing import TypeVar
 from aiohttp import web
 
 from . import _security
-from .stream import BOUNDARY, REMOVAL_DATE, Stream
+from ._deprecation import REMOVAL_DATE
+from ._encoder import BOUNDARY
+from ._validation import check_count, check_hosts, check_port, check_timeout
+from .stream import Stream
 
 __all__ = ["MjpegServer", "Server"]
 
@@ -26,44 +28,8 @@ log: logging.Logger = logging.getLogger(__name__)
 _S = TypeVar("_S", bound="Server")
 
 CONTENT_TYPE = f"multipart/x-mixed-replace;boundary={BOUNDARY}"
-_WILDCARDS = frozenset({"0.0.0.0", "::", ""})
 # Viewers are ended by on_shutdown; this only bounds what is left.
 _SHUTDOWN_TIMEOUT = 1.0
-
-
-def _check_hosts(host: object) -> list[str]:
-    if isinstance(host, str):
-        return [host]
-    if (
-        isinstance(host, Sequence)
-        and not isinstance(host, (bytes, bytearray))
-        and len(host) > 0
-        and all(isinstance(h, str) for h in host)
-    ):
-        return list(dict.fromkeys(host))
-    raise TypeError(f"host must be a string or a non-empty list of strings, got {host!r}")
-
-
-def _check_port(port: object) -> int:
-    if not isinstance(port, int) or isinstance(port, bool):
-        raise TypeError(f"port must be an int, got {port!r}")
-    if not 0 <= port <= 65535:
-        raise ValueError(f"port must be between 0 and 65535, got {port}")
-    return port
-
-
-def _check_count(name: str, value: object) -> int:
-    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
-        raise ValueError(f"{name} must be a positive int, got {value!r}")
-    return value
-
-
-def _check_timeout(value: object) -> float | None:
-    if value is None:
-        return None
-    if not isinstance(value, (int, float)) or isinstance(value, bool) or not (value > 0 and math.isfinite(value)):
-        raise ValueError(f"write_timeout must be a positive finite number or None, got {value!r}")
-    return float(value)
 
 
 class _Run:
@@ -130,20 +96,15 @@ class Server:
         allowed_hosts: Sequence[str] | None = None,
         ssl_context: ssl.SSLContext | None = None,
     ) -> None:
-        self._hosts = _check_hosts(host)
-        self._requested_port = _check_port(port)
-        self._max_viewers = _check_count("max_viewers", max_viewers)
-        self._max_per_stream = _check_count("max_viewers_per_stream", max_viewers_per_stream)
-        self._write_timeout = _check_timeout(write_timeout)
+        self._hosts = check_hosts(host)
+        self._requested_port = check_port(port)
+        self._max_viewers = check_count("max_viewers", max_viewers)
+        self._max_per_stream = check_count("max_viewers_per_stream", max_viewers_per_stream)
+        self._write_timeout = check_timeout(write_timeout)
         self._auth = _security.check_auth(auth)
-        if allowed_hosts is not None:
-            self._allowed_hosts: frozenset[str] | None = (
-                frozenset(h.lower() for h in _check_hosts(allowed_hosts))
-                | frozenset(h.lower() for h in self._hosts if h not in _WILDCARDS)
-                | _security.LOOPBACK_NAMES
-            )
-        else:
-            self._allowed_hosts = _security.default_allowed_hosts(self._hosts)
+        self._allowed_hosts = _security.allowed_hosts(
+            self._hosts, None if allowed_hosts is None else check_hosts(allowed_hosts)
+        )
         if ssl_context is not None and not isinstance(ssl_context, ssl.SSLContext):
             raise TypeError("ssl_context must be an ssl.SSLContext or None")
         self._ssl_context = ssl_context
@@ -311,7 +272,7 @@ class Server:
         port = self.port
         names: list[str] = []
         for host in self._hosts:
-            if host in _WILDCARDS:
+            if host in _security.WILDCARDS:
                 names += ["localhost", socket.gethostname()]
             else:
                 names.append(f"[{host}]" if ":" in host else host)

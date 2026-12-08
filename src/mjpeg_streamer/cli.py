@@ -14,7 +14,8 @@ import threading
 from collections.abc import Sequence
 
 from . import __version__
-from .managed import MODES, ManagedStream, safe_source
+from ._security import safe_source
+from .managed import MODES, ManagedStream
 from .server import Server
 
 _UNSAFE = re.compile(r"[^0-9a-zA-Z]+")
