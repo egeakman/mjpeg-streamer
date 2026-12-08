@@ -71,9 +71,9 @@ def test_stop_disconnects_viewers_and_returns_quickly(running):
         v.next_part()
     port = server.port
     thread = server._run.thread
-    start = time.monotonic()
+    start = time.perf_counter()
     server.stop()
-    assert time.monotonic() - start < 2.0, "stop() must not wait out aiohttp's shutdown timeout"
+    assert time.perf_counter() - start < 2.0, "stop() must not wait out aiohttp's shutdown timeout"
     assert not server.is_running()
     for v in viewers:
         with pytest.raises((EOFError, ConnectionError, http.client.IncompleteRead)):
@@ -233,9 +233,9 @@ def test_stop_during_start_is_not_lost(slow_bind):
     starter = threading.Thread(target=server.start)
     starter.start()
     time.sleep(0.05)  # start() is waiting for the slow bind
-    begin = time.monotonic()
+    begin = time.perf_counter()
     server.stop()
-    assert time.monotonic() - begin < 2.0, "stop() must not wait out its timeout"
+    assert time.perf_counter() - begin < 2.0, "stop() must not wait out its timeout"
     starter.join(5)
     assert not starter.is_alive()
     assert not server.is_running()
@@ -250,11 +250,11 @@ def test_stop_during_start_is_not_lost(slow_bind):
 def test_start_timeout_is_honoured_and_leaks_nothing(slow_bind):
     slow_bind["s"] = 1.0
     server = Server("127.0.0.1", 0)
-    begin = time.monotonic()
+    begin = time.perf_counter()
     with pytest.raises(TimeoutError):
         server.start(timeout=0.2)
     abandoned = [t for t in threading.enumerate() if t.name == "mjpeg-server"][-1]
-    assert time.monotonic() - begin < 1.0
+    assert time.perf_counter() - begin < 1.0
     assert not server.is_running()
     time.sleep(1.5)  # the abandoned attempt finishes binding, notices the stop, and ends
     assert not abandoned.is_alive(), "the abandoned start ended by itself"
@@ -357,8 +357,8 @@ def test_viewer_registry_drops_streams_without_viewers(running):
     v.next_part()
     assert stream in server._run.viewers
     v.close()
-    deadline = time.monotonic() + 3
-    while time.monotonic() < deadline and stream in server._run.viewers:
+    deadline = time.perf_counter() + 3
+    while time.perf_counter() < deadline and stream in server._run.viewers:
         time.sleep(0.05)
     assert stream not in server._run.viewers
 

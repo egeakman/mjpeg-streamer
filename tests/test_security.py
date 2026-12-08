@@ -56,12 +56,12 @@ def test_stalled_viewer_is_dropped_after_the_write_timeout():
         stalled.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         stalled.connect(("127.0.0.1", server.port))
         stalled.sendall(b"GET /cam HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")  # then never read
-        deadline = time.monotonic() + 3
-        while time.monotonic() < deadline and stream._viewer_count() == 0:
+        deadline = time.perf_counter() + 3
+        while time.perf_counter() < deadline and stream._viewer_count() == 0:
             time.sleep(0.05)
         assert stream._viewer_count() == 1
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline and stream._viewer_count() > 0:
+        deadline = time.perf_counter() + 10
+        while time.perf_counter() < deadline and stream._viewer_count() > 0:
             time.sleep(0.1)
         assert stream._viewer_count() == 0, "a viewer that stops reading is disconnected"
         stalled.close()

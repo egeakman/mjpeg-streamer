@@ -65,8 +65,8 @@ def fake_cv2(monkeypatch):
 
 
 def wait_for(condition: Callable[[], object], timeout: float = 3.0) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+    deadline = time.perf_counter() + timeout
+    while time.perf_counter() < deadline:
         if condition():
             return True
         time.sleep(0.01)
@@ -230,9 +230,9 @@ def test_stop_is_prompt_while_idle(fake_cv2):
     stream = ManagedStream("cam", 0, mode="full-on-demand")
     stream.start()
     time.sleep(0.1)
-    begin = time.monotonic()
+    begin = time.perf_counter()
     stream.stop()
-    assert time.monotonic() - begin < 0.5
+    assert time.perf_counter() - begin < 0.5
     assert stream._capture is not None
     assert not stream._capture.is_alive()
 

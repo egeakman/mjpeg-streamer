@@ -132,8 +132,11 @@ def test_sources_keep_their_order(tmp_path):
 @pytest.mark.parametrize("stop_signal", [signal.SIGINT, signal.SIGTERM], ids=["ctrl-c", "sigterm"])
 def test_stop_signal_exits_cleanly(tmp_path, stop_signal):
     write_video(tmp_path / "clip.avi")
-    proc, port = run_cli(tmp_path, "-s", "clip.avi", "--loop")
-    wait_for_port(port)
+    proc, _ = run_cli(tmp_path, "-s", "clip.avi", "--loop")
+    # Waits for the banner instead of probing the port, because a connection accepted during shutdown
+    # triggers CPython gh-109564.
+    assert proc.stdout is not None
+    assert any("Press Ctrl+C" in line for line in proc.stdout), "the CLI exited before serving"
     proc.send_signal(stop_signal)
     _, err = proc.communicate(timeout=10)
     assert proc.returncode == 0, err
@@ -160,6 +163,6 @@ def test_streams_stop_in_parallel():
         def stop(self, timeout: float = 5.0) -> None:
             time.sleep(0.5)
 
-    begin = time.monotonic()
+    begin = time.perf_counter()
     _stop_all([SlowToStop(f"cam{i}", i) for i in range(3)])
-    assert time.monotonic() - begin < 1.2, "one stuck source must not delay the others' release"
+    assert time.perf_counter() - begin < 1.2, "one stuck source must not delay the others' release"

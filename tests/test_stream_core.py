@@ -73,8 +73,8 @@ def test_encodes_are_capped_at_fps(serve, viewer, encode_counter):
     producer.start()
     try:
         v = viewer(serve(stream), "/capped")
-        start = time.monotonic()
-        while time.monotonic() - start < 1.0:
+        start = time.perf_counter()
+        while time.perf_counter() - start < 1.0:
             v.next_part()
     finally:
         stop.set()
@@ -99,12 +99,12 @@ def test_one_stream_on_two_servers_is_encoded_once(viewer, encode_counter):
 
 def _producer(stream: Stream, fps: float, stop: threading.Event) -> threading.Thread:
     def run():
-        i, next_at = 0, time.monotonic()
+        i, next_at = 0, time.perf_counter()
         while not stop.is_set():
             stream.set_frame(solid(64, 48, (i % 255, 0, 0)))
             i += 1
             next_at += 1 / fps
-            time.sleep(max(0.0, next_at - time.monotonic()))
+            time.sleep(max(0.0, next_at - time.perf_counter()))
 
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
@@ -113,8 +113,8 @@ def _producer(stream: Stream, fps: float, stop: threading.Event) -> threading.Th
 
 def count_parts(v, seconds: float) -> int:
     v.next_part()
-    start, parts = time.monotonic(), 0
-    while time.monotonic() - start < seconds:
+    start, parts = time.perf_counter(), 0
+    while time.perf_counter() - start < seconds:
         v.next_part()
         parts += 1
     return parts
@@ -171,12 +171,12 @@ def test_tight_producer_keeps_the_target_fps(serve, viewer):
 
 def _paced_producer(stream: Stream, gaps: list[float], stop: threading.Event) -> None:
     def run():
-        i, next_at = 0, time.monotonic()
+        i, next_at = 0, time.perf_counter()
         while not stop.is_set():
             stream.set_frame(solid(64, 48, (i % 255, 0, 0)))
             next_at += gaps[i % len(gaps)]
             i += 1
-            time.sleep(max(0.0, next_at - time.monotonic()))
+            time.sleep(max(0.0, next_at - time.perf_counter()))
 
     threading.Thread(target=run, daemon=True).start()
 
@@ -208,13 +208,13 @@ def test_slow_camera_frames_go_out_on_arrival(serve, viewer):
 
     def camera() -> None:  # 24 fps, every frame clearly different so its JPEG differs too
         nonlocal produced_at
-        n, due = 0, time.monotonic()
+        n, due = 0, time.perf_counter()
         while not stop.is_set():
             n += 1
-            produced_at = time.monotonic()
+            produced_at = time.perf_counter()
             stream.set_frame(np.full((48, 64, 3), (n * 53) % 256, np.uint8))
             due += 1 / 24
-            time.sleep(max(0.0, due - time.monotonic()))
+            time.sleep(max(0.0, due - time.perf_counter()))
 
     threading.Thread(target=camera, daemon=True).start()
     try:
@@ -224,7 +224,7 @@ def test_slow_camera_frames_go_out_on_arrival(serve, viewer):
         while len(delays) < 48:  # only parts that carry a new frame, not repeats
             body = v.next_part()["body"]
             if body != last:
-                delays.append(time.monotonic() - produced_at)
+                delays.append(time.perf_counter() - produced_at)
                 last = body
     finally:
         stop.set()
@@ -268,9 +268,9 @@ def test_raising_fps_takes_effect_quickly(serve, viewer):
     stream.set_frame(solid(64, 48, (0, 0, 255)))
     time.sleep(0.1)
     stream.fps = 30
-    start = time.monotonic()
+    start = time.perf_counter()
     v.next_part()
-    assert time.monotonic() - start < 0.5, "the old 2 s interval must not delay the new rate"
+    assert time.perf_counter() - start < 0.5, "the old 2 s interval must not delay the new rate"
 
 
 def test_still_frame_is_repeated_every_second(serve, viewer, monkeypatch):
@@ -380,13 +380,13 @@ def test_bandwidth_is_bytes_sent_per_second_over_all_viewers(serve, viewer):
     part_len = len(first["header"]) + len(first["body"]) + len(first["gap"])
     for v in viewers[1:]:
         v.next_part()
-    start, received = time.monotonic(), 0
-    while time.monotonic() - start < 2.0:
+    start, received = time.perf_counter(), 0
+    while time.perf_counter() - start < 2.0:
         for v in viewers:
             v.next_part()
             received += part_len
     measured = stream.get_bandwidth()
-    assert measured == pytest.approx(received / (time.monotonic() - start), rel=0.2)
+    assert measured == pytest.approx(received / (time.perf_counter() - start), rel=0.2)
 
 
 def test_bandwidth_drops_to_zero_without_viewers():
