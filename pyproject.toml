@@ -4,7 +4,7 @@ requires = [ "uv-build>=0.13.6,<0.14" ]
 
 [project]
 name = "mjpeg-streamer"
-version = "2024.2.8"
+version = "2026.12.8"
 description = "Simple, flexible and efficient MJPEG video streamer for Python"
 readme = "README.md"
 keywords = [

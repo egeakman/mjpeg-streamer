@@ -2,7 +2,7 @@
 
 Versions are release dates, `YYYY.M.D`.
 
-## Unreleased
+## 2026.12.8
 
 The first release since `2024.2.8`, with a new streaming core, server and command line. Code written for `2024.2.8`
 keeps working. See [Upgrading from 2024.2.8](https://mjpeg-streamer.readthedocs.io/stable/migration/).
@@ -19,6 +19,8 @@ The license changes from AGPL-3.0-or-later to Apache-2.0. Releases up to `2024.2
 | `start()` | Returned at once | Returns once listening, raises start-up errors such as a taken port |
 | Stream names | Anything | 1 to 64 characters of `a-z`, `0-9`, `_`, `-` after lower-casing |
 | Arguments | Unchecked | `TypeError` or `ValueError`, and `fps` must be above 0 |
+| Frames that are not 8-bit, such as a depth camera's | Encoded, 16-bit ones as an all-white picture | `set_frame()` raises `ValueError`. `ManagedStream` and the CLI close the source and log an error. |
+| `aiohttp` and `numpy` | Any version on Python 3.9 and newer | `aiohttp` 3.14.4 or newer, `numpy` 1.24 or newer |
 | `get_bandwidth()` | Size of the last 30 frames | Bytes per second sent to all viewers ([#24](https://github.com/egeakman/mjpeg-streamer/issues/24)) |
 | Before the first frame | 240x320 single-channel image | Black image at the stream's size |
 | `HEAD` on a stream | 200 | 405 |

@@ -799,7 +799,7 @@ wheels = [
 
 [[package]]
 name = "mjpeg-streamer"
-version = "2024.2.8"
+version = "2026.12.8"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
