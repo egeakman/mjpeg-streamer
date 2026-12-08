@@ -493,10 +493,9 @@ class Stream:
             else:
                 new = False
             fanout.viewers += 1
-            viewers = sum(f.viewers for f in self._fanouts.values())
         if new:
             fanout.start()
-        self._viewers_changed(viewers)
+        self._viewers_changed()
         return fanout
 
     def _leave(self, fanout: _Fanout) -> None:
@@ -507,11 +506,10 @@ class Stream:
                     del self._fanouts[fanout.loop]
                 if fanout.task is not None:
                     fanout.task.cancel()
-            viewers = sum(f.viewers for f in self._fanouts.values())
         fanout.flush()
-        self._viewers_changed(viewers)
+        self._viewers_changed()
 
-    def _viewers_changed(self, viewers: int) -> None:
+    def _viewers_changed(self) -> None:
         """Hook for subclasses, called outside the stream lock whenever the viewer count changes."""
 
     def _viewer_count(self) -> int:

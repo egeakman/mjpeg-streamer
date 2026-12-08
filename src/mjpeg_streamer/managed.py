@@ -169,9 +169,12 @@ class ManagedStream(Stream):
     def __exit__(self, *exc_info: object) -> None:
         self.stop()
 
-    def _viewers_changed(self, viewers: int) -> None:
+    def _viewers_changed(self) -> None:
+        # Servers on different event loops report viewer changes after they release the stream lock, so the reports
+        # can arrive out of order. Reading the current count makes the last report correct. This takes the stream
+        # lock inside _cond, so code that holds the stream lock must never wait for _cond.
         with self._cond:
-            self._demand = viewers
+            self._demand = self._viewer_count()
             self._cond.notify_all()
 
     def _wanted(self) -> bool:

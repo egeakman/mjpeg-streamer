@@ -81,6 +81,11 @@ def total_reads(opened) -> int:
     return sum(c.reads for c in opened)
 
 
+def set_viewers(monkeypatch, stream: ManagedStream, viewers: int) -> None:
+    monkeypatch.setattr(stream, "_viewer_count", lambda: viewers)
+    stream._viewers_changed()
+
+
 # Modes ------------------------------------------------------------------------------------------------------
 
 
@@ -91,17 +96,17 @@ def test_always_reads_without_viewers(fake_cv2):
     assert opened[0].released
 
 
-def test_fast_on_demand_opens_at_start_and_reads_only_while_watched(fake_cv2):
+def test_fast_on_demand_opens_at_start_and_reads_only_while_watched(fake_cv2, monkeypatch):
     opened, _ = fake_cv2
     with ManagedStream("cam", 0, mode="fast-on-demand", warmup_frames=2) as stream:
         assert wait_for(lambda: len(opened) == 1), "the source opens right away"
         time.sleep(0.2)
         idle_reads = total_reads(opened)
         assert idle_reads <= 1, "at most one frame is read before anyone watches"
-        stream._viewers_changed(1)
+        set_viewers(monkeypatch, stream, 1)
         assert wait_for(lambda: total_reads(opened) > idle_reads + 10)
         assert opened[0].grabs >= 2, "frames buffered while idle are dropped on resume"
-        stream._viewers_changed(0)
+        set_viewers(monkeypatch, stream, 0)
         time.sleep(0.1)
         settled = total_reads(opened)
         time.sleep(0.2)
@@ -110,18 +115,31 @@ def test_fast_on_demand_opens_at_start_and_reads_only_while_watched(fake_cv2):
         assert not opened[0].released, "fast-on-demand keeps the source open"
 
 
-def test_full_on_demand_opens_with_viewers_and_closes_after_grace(fake_cv2):
+def test_full_on_demand_opens_with_viewers_and_closes_after_grace(fake_cv2, monkeypatch):
     opened, _ = fake_cv2
     with ManagedStream("cam", 0, mode="full-on-demand", grace=0.2) as stream:
         time.sleep(0.2)
         assert opened == [], "nothing is opened while nobody watches"
-        stream._viewers_changed(1)
+        set_viewers(monkeypatch, stream, 1)
         assert wait_for(lambda: len(opened) == 1 and opened[0].reads > 5)
-        stream._viewers_changed(0)
+        set_viewers(monkeypatch, stream, 0)
         assert wait_for(lambda: opened[0].released), "closed after the grace period"
         assert stream._frame is not None, "viewers keep seeing the last frame"
-        stream._viewers_changed(1)
+        set_viewers(monkeypatch, stream, 1)
         assert wait_for(lambda: len(opened) == 2 and opened[1].reads > 5), "reopened when a viewer returns"
+
+
+def test_a_late_viewer_notification_cannot_stop_capture(fake_cv2):
+    opened, _ = fake_cv2
+    with ManagedStream("cam", 0, mode="full-on-demand", grace=0.1) as stream, Server("127.0.0.1", 0) as server:
+        server.add_stream(stream)
+        v = Viewer(server.port, "/cam")
+        v.next_part()
+        assert wait_for(lambda: len(opened) == 1)
+        stream._viewers_changed()  # as from a viewer that left another server's loop just before this one joined
+        time.sleep(0.3)
+        assert not opened[0].released
+        v.close()
 
 
 def test_start_raises_while_a_timed_out_stop_is_still_running(fake_cv2):
@@ -141,14 +159,14 @@ def test_start_raises_while_a_timed_out_stop_is_still_running(fake_cv2):
     stream.stop()
 
 
-def test_full_on_demand_keeps_the_source_if_a_viewer_returns_within_grace(fake_cv2):
+def test_full_on_demand_keeps_the_source_if_a_viewer_returns_within_grace(fake_cv2, monkeypatch):
     opened, _ = fake_cv2
     with ManagedStream("cam", 0, mode="full-on-demand", grace=1.0) as stream:
-        stream._viewers_changed(1)
+        set_viewers(monkeypatch, stream, 1)
         assert wait_for(lambda: len(opened) == 1)
-        stream._viewers_changed(0)
+        set_viewers(monkeypatch, stream, 0)
         time.sleep(0.2)
-        stream._viewers_changed(1)
+        set_viewers(monkeypatch, stream, 1)
         time.sleep(0.3)
         assert len(opened) == 1
         assert not opened[0].released
@@ -360,9 +378,9 @@ def test_viewer_hook_runs_outside_the_stream_lock():
     seen = []
 
     class Probe(ManagedStream):
-        def _viewers_changed(self, viewers: int) -> None:
+        def _viewers_changed(self) -> None:
             seen.append(self._lock.locked())
-            super()._viewers_changed(viewers)
+            super()._viewers_changed()
 
     stream = Probe("probe", 0, mode="full-on-demand")
     stream.set_frame(np.zeros((48, 64, 3), np.uint8))
