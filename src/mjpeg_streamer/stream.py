@@ -7,19 +7,17 @@ import concurrent.futures
 import contextlib
 import functools
 import logging
-import os
-import queue
 import threading
 import time
 import warnings
 from collections import deque
-from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 import numpy as np
 import numpy.typing as npt
 
 from ._cv2 import cv2
+from ._encoder import PART_TRAILER, encoder_pool, jpeg_part
 from ._validation import check_fps, check_frame, check_name, check_quality, check_size
 
 if TYPE_CHECKING:
@@ -29,69 +27,9 @@ __all__ = ["Stream"]
 
 log: logging.Logger = logging.getLogger(__name__)
 
-_T = TypeVar("_T")
 _Image: TypeAlias = npt.NDArray[np.uint8]
 
-BOUNDARY = "image-boundary"
-_PART_HEADER = b"--" + BOUNDARY.encode() + b"\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n"
-_PART_TRAILER = b"\r\n\r\n"  # an extra CRLF after each part, as existing clients have always received
 _PLACEHOLDER_SIZE = (320, 240)  # width, height
-
-
-class _EncoderPool:
-    """Daemon threads that encode JPEGs.
-
-    `concurrent.futures.ThreadPoolExecutor` refuses new work once the interpreter starts shutting down, which
-    happens while a user's non-daemon capture loop and the daemon server thread still run. These workers live
-    as long as the server thread.
-    """
-
-    def __init__(self, workers: int) -> None:
-        self._jobs: queue.SimpleQueue[Callable[[], None]] = queue.SimpleQueue()
-        for i in range(workers):
-            threading.Thread(target=self._work, name=f"mjpeg-encode-{i}", daemon=True).start()
-
-    def submit(self, fn: Callable[[], _T]) -> concurrent.futures.Future[_T]:
-        future: concurrent.futures.Future[_T] = concurrent.futures.Future()
-
-        def job() -> None:
-            if not future.set_running_or_notify_cancel():
-                return
-            try:
-                result = fn()
-            except BaseException as exc:
-                future.set_exception(exc)
-            else:
-                future.set_result(result)
-
-        self._jobs.put(job)
-        return future
-
-    def _work(self) -> None:
-        while True:
-            self._jobs.get()()
-
-
-_pool: _EncoderPool | None = None
-_pool_lock = threading.Lock()
-
-
-def _forget_pool_after_fork() -> None:
-    global _pool, _pool_lock
-    _pool, _pool_lock = None, threading.Lock()  # a forked child has none of the parent's worker threads
-
-
-if hasattr(os, "register_at_fork"):
-    os.register_at_fork(after_in_child=_forget_pool_after_fork)
-
-
-def _encoder_pool() -> _EncoderPool:
-    global _pool
-    with _pool_lock:
-        if _pool is None:
-            _pool = _EncoderPool(min(4, os.cpu_count() or 1))
-        return _pool
-
 
 REMOVAL_DATE = "2028-01-01"
 
@@ -103,18 +41,6 @@ def _deprecated(old: str, new: str) -> None:
         DeprecationWarning,
         stacklevel=3,
     )
-
-
-def _jpeg_part(frame: MatLike, quality: int) -> bytes | None:
-    """Return the frame as one multipart part, or None if OpenCV cannot encode it."""
-    try:
-        ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
-    except cv2.error:
-        return None
-    if not ok or jpeg is None:
-        return None
-    body = jpeg.tobytes()
-    return (_PART_HEADER % len(body)) + body + _PART_TRAILER
 
 
 class _RateMeter:
@@ -346,7 +272,7 @@ class Stream:
             frame, size, quality = self._frame, self._size, self._quality
         if part is None:
             part = self._encode_part(key, frame, size, quality)
-        return part[part.index(b"\r\n\r\n") + 4 : -len(_PART_TRAILER)]
+        return part[part.index(b"\r\n\r\n") + 4 : -len(PART_TRAILER)]
 
     def get_bandwidth(self) -> float:
         """Return the bytes per second sent to all viewers of this stream over the last second."""
@@ -367,7 +293,7 @@ class Stream:
         """
         _deprecated("get_frame_processed", "latest_jpeg")
         part = await self._next_part()
-        body = part[part.index(b"\r\n\r\n") + 4 : -len(_PART_TRAILER)]
+        body = part[part.index(b"\r\n\r\n") + 4 : -len(PART_TRAILER)]
         return np.frombuffer(body, dtype=np.uint8)
 
     async def _next_part(self) -> bytes:
@@ -375,7 +301,7 @@ class Stream:
 
         Concurrent calls for the same frame, from any event loop, share one encode.
         """
-        pool = _encoder_pool()  # Created outside the stream lock so that starting threads cannot stall producers.
+        pool = encoder_pool()  # Created outside the stream lock so that starting threads cannot stall producers.
         with self._lock:
             key = (self._frame_seq, self._params)
             if self._part is not None and self._part_key == key:
@@ -408,7 +334,7 @@ class Stream:
         target = size or (image.shape[1], image.shape[0])
         if (image.shape[1], image.shape[0]) != target:
             image = cv2.resize(image, target)
-        part = _jpeg_part(image, quality)
+        part = jpeg_part(image, quality)
         if part is not None:
             with self._lock:
                 if self._part_key is None or key >= self._part_key:
@@ -421,7 +347,7 @@ class Stream:
             log.warning("Stream %r: JPEG encoding failed; serving the previous frame", self.name)
         if previous is not None:
             return previous
-        part = _jpeg_part(self._placeholder(size), quality)
+        part = jpeg_part(self._placeholder(size), quality)
         if part is None:
             raise RuntimeError("OpenCV cannot encode JPEG images")
         return part
