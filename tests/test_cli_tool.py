@@ -128,6 +128,29 @@ def test_sources_keep_their_order(tmp_path):
     assert out.index("source_b_avi") < out.index("source_a_avi")
 
 
+def test_allowed_hosts_lets_a_reverse_proxy_through(tmp_path):
+    write_video(tmp_path / "clip.avi")
+    proc, port = run_cli(tmp_path, "-s", "clip.avi", "--allowed-hosts", "camera.example.com", "cam.example.org")
+    statuses = {}
+    try:
+        wait_for_port(port)
+        for host in ("camera.example.com", "cam.example.org", "localhost", "127.0.0.1", "evil.example"):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("GET", "/", headers={"Host": host})
+            statuses[host] = conn.getresponse().status
+            conn.close()
+    finally:
+        proc.terminate()
+        proc.communicate(timeout=10)
+    assert statuses == {
+        "camera.example.com": 200,
+        "cam.example.org": 200,
+        "localhost": 200,
+        "127.0.0.1": 200,
+        "evil.example": 403,
+    }
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows does not stop processes with these signals")
 @pytest.mark.parametrize("stop_signal", [signal.SIGINT, signal.SIGTERM], ids=["ctrl-c", "sigterm"])
 def test_stop_signal_exits_cleanly(tmp_path, stop_signal):

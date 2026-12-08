@@ -97,6 +97,8 @@ def test_explicit_allowed_hosts():
     with Server("0.0.0.0", 0, allowed_hosts=["camera.lan"]) as server:
         assert get(server.port, "/", {"Host": "camera.lan"}).status == 200
         assert get(server.port, "/", {"Host": "other.lan"}).status == 403
+        for loopback in ("localhost", "127.0.0.1", "[::1]"):
+            assert get(server.port, "/", {"Host": f"{loopback}:{server.port}"}).status == 200
 
 
 # Basic auth ---------------------------------------------------------------------------------------------------

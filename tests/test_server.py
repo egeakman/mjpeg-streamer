@@ -135,6 +135,19 @@ def test_add_and_remove_streams_while_running(running):
         server.remove_stream("late")
 
 
+def test_remove_stream_takes_the_given_name_or_the_url_name():
+    server = Server("127.0.0.1", 0)
+    for name in ("Front Door", "front_door"):
+        server.add_stream(Stream("Front Door"))
+        server.remove_stream(name)
+        assert server.streams == []
+    server.add_stream(Stream("Front Door"))
+    for name in ("front door", "FRONT DOOR", "Front_Door", "front-door"):
+        with pytest.raises(KeyError):
+            server.remove_stream(name)
+    assert len(server.streams) == 1
+
+
 def test_viewer_leaving_does_not_affect_others_on_the_same_server(running):
     server = running(streaming())
     stay = Viewer(server.port, "/cam")
@@ -159,6 +172,12 @@ def test_host_list_is_copied_not_changed():
     hosts = ["127.0.0.1", "0.0.0.0", "127.0.0.1"]
     Server(hosts, 0)
     assert hosts == ["127.0.0.1", "0.0.0.0", "127.0.0.1"]
+
+
+@pytest.mark.parametrize("write_timeout", [0, -1, float("inf"), float("nan")])
+def test_write_timeout_must_be_a_finite_positive_number(write_timeout):
+    with pytest.raises(ValueError, match="write_timeout"):
+        Server("127.0.0.1", 0, write_timeout=write_timeout)
 
 
 def test_wildcard_binds_directly():

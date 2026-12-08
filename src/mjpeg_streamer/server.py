@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import html
 import logging
+import math
 import socket
 import ssl
 import threading
@@ -60,8 +61,8 @@ def _check_count(name: str, value: object) -> int:
 def _check_timeout(value: object) -> float | None:
     if value is None:
         return None
-    if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
-        raise ValueError(f"write_timeout must be a positive number or None, got {value!r}")
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not (value > 0 and math.isfinite(value)):
+        raise ValueError(f"write_timeout must be a positive finite number or None, got {value!r}")
     return float(value)
 
 
@@ -99,14 +100,17 @@ class Server:
     Args:
         host: Address, or list of addresses, to listen on. `"0.0.0.0"`, `"::"` and `""` listen on every
             interface.
-        port: TCP port. 0 picks a free one. Read it from `port` after `start()`.
+        port: TCP port. 0 picks a free one. Read it from `port` after `start()`. With 0, listen on IP addresses.
+            A host name such as `localhost` gets a different free port for each address it resolves to, and `port`
+            reports only one of them.
         max_viewers: Most viewers across all streams. More get HTTP 503.
         max_viewers_per_stream: Most viewers of one stream. More get HTTP 503.
         write_timeout: Seconds a viewer may take to accept a frame before it is disconnected, or None for no
             limit.
         auth: `(username, password)` for HTTP Basic authentication on every page, or None.
-        allowed_hosts: Host header values to accept. The default accepts only loopback names when every
-            address is loopback, and any name otherwise.
+        allowed_hosts: Host names to accept, such as a reverse proxy's domain. Loopback names and the `host`
+            addresses are always accepted. Without this argument, a server that listens only on loopback addresses
+            accepts only loopback names, and other servers accept any name.
         ssl_context: An `ssl.SSLContext` to serve HTTPS, or None.
 
     Raises:
@@ -133,9 +137,11 @@ class Server:
         self._write_timeout = _check_timeout(write_timeout)
         self._auth = _security.check_auth(auth)
         if allowed_hosts is not None:
-            self._allowed_hosts: frozenset[str] | None = frozenset(
-                h.lower() for h in _check_hosts(allowed_hosts)
-            ) | frozenset(h.lower() for h in self._hosts if h not in _WILDCARDS)
+            self._allowed_hosts: frozenset[str] | None = (
+                frozenset(h.lower() for h in _check_hosts(allowed_hosts))
+                | frozenset(h.lower() for h in self._hosts if h not in _WILDCARDS)
+                | _security.LOOPBACK_NAMES
+            )
         else:
             self._allowed_hosts = _security.default_allowed_hosts(self._hosts)
         if ssl_context is not None and not isinstance(ssl_context, ssl.SSLContext):
@@ -163,13 +169,17 @@ class Server:
         """Stop serving a stream and disconnect its viewers. Allowed while the server runs.
 
         Args:
-            stream: The stream, or its name.
+            stream: The stream, or its name as given to `Stream` or as it appears in the URL.
 
         Raises:
             KeyError: No stream has that name.
         """
-        name = stream.name if isinstance(stream, Stream) else stream
         with self._lock:
+            if isinstance(stream, Stream):
+                name = stream.name
+            else:
+                match = next((s.name for s in self._streams.values() if stream in (s.name, s._given_name)), None)
+                name = stream if match is None else match
             removed = self._streams.pop(name, None)
             if removed is None:
                 raise KeyError(f"no stream named {name!r}")

@@ -25,6 +25,10 @@ _USERINFO = re.compile(r"://[^/\s]*@")  # up to the last "@", so a password cont
 _SECRET_PROPERTY = re.compile(r"(?i)\b(user-?pw|user-?id|passw(?:or)?d|pwd|token|key)=\S+")
 
 
+def _is_local_file(source: int | str) -> bool:
+    return isinstance(source, str) and "://" not in source and os.path.isfile(source)
+
+
 def safe_source(source: int | str) -> str:
     """Return `source` without credentials, for stream names and logs.
 
@@ -48,7 +52,9 @@ class ManagedStream(Stream):
     """A `Stream` that reads its own frames from a camera, video file or network stream.
 
     A background thread reads the source with OpenCV. Cameras and network streams reconnect with back-off
-    after errors. Video files play at their own frame rate.
+    after errors. Local video files play at their own frame rate. Remote video files and image sequences play as
+    fast as they decode and start over when they end. If a source gives frames that are not 8-bit images, such as
+    a depth camera, the stream closes it and logs an error.
 
     | `mode` | Source | Read |
     |---|---|---|
@@ -65,7 +71,7 @@ class ManagedStream(Stream):
         quality: As for `Stream`.
         fps: As for `Stream`.
         mode: `"always"`, `"fast-on-demand"` or `"full-on-demand"`.
-        loop: Restart a video file from the beginning when it ends.
+        loop: Restart a local video file from the beginning when it ends.
         grace: Seconds without viewers before `"full-on-demand"` closes the source.
         warmup_frames: Frames dropped after a live source opens or resumes.
 
@@ -94,13 +100,13 @@ class ManagedStream(Stream):
             raise ValueError(f"source must be a camera index >= 0 or a non-empty string, got {source!r}")
         if mode not in MODES:
             raise ValueError(f"mode must be one of {', '.join(MODES)}, got {mode!r}")
-        if not isinstance(grace, (int, float)) or isinstance(grace, bool) or grace < 0:
-            raise ValueError(f"grace must be a number >= 0, got {grace!r}")
+        if not isinstance(grace, (int, float)) or isinstance(grace, bool) or not 0 <= grace <= threading.TIMEOUT_MAX:
+            raise ValueError(f"grace must be between 0 and {threading.TIMEOUT_MAX:.0f} seconds, got {grace!r}")
         if not isinstance(warmup_frames, int) or isinstance(warmup_frames, bool) or warmup_frames < 0:
             raise ValueError(f"warmup_frames must be an int >= 0, got {warmup_frames!r}")
         self._source = source
         self._shown = safe_source(source)
-        self._is_file = isinstance(source, str) and "://" not in source and os.path.isfile(source)
+        self._is_file = _is_local_file(source)
         self._is_camera = isinstance(source, int) or source.startswith("/dev/")
         self._mode = mode
         self._loop = bool(loop)
@@ -121,13 +127,22 @@ class ManagedStream(Stream):
 
     @property
     def is_file(self) -> bool:
-        """Whether the source is an existing video file, which plays at its own frame rate."""
+        """Whether the source is a local video file, which plays at its own frame rate.
+
+        The stream checks this each time it opens the source.
+        """
         return self._is_file
 
     def start(self) -> None:
-        """Start the capture thread. Does nothing if it is running."""
+        """Start the capture thread. Does nothing if it is running.
+
+        Raises:
+            RuntimeError: An earlier `stop()` has not finished, for example because a blocked read has not returned.
+        """
         with self._cond:
             if self._capture is not None and self._capture.is_alive():
+                if self._stopping:
+                    raise RuntimeError("the stream is still stopping; call stop() again before starting it")
                 return
             self._stopping = False
             self._capture = threading.Thread(target=self._capture_loop, name=f"mjpeg-capture:{self.name}", daemon=True)
@@ -155,9 +170,12 @@ class ManagedStream(Stream):
     def __exit__(self, *exc_info: object) -> None:
         self.stop()
 
-    def _viewers_changed(self, viewers: int) -> None:
+    def _viewers_changed(self) -> None:
+        # Servers on different event loops report viewer changes after they release the stream lock, so the reports
+        # can arrive out of order. Reading the current count makes the last report correct. This takes the stream
+        # lock inside _cond, so code that holds the stream lock must never wait for _cond.
         with self._cond:
-            self._demand = viewers
+            self._demand = self._viewer_count()
             self._cond.notify_all()
 
     def _wanted(self) -> bool:
@@ -191,6 +209,7 @@ class ManagedStream(Stream):
                 log.info("Stream %r: no viewers for %s s; source closed", self.name, self._grace)
 
     def _open(self) -> cv2.VideoCapture | None:
+        self._is_file = _is_local_file(self._source)
         capture = cv2.VideoCapture(self._source)
         if not capture.isOpened():
             capture.release()
@@ -234,7 +253,8 @@ class ManagedStream(Stream):
                         log.info("Stream %r: source opened after %d failed attempts", self.name, failures)
                     failures, resumed = 0, True
                     native_fps = capture.get(cv2.CAP_PROP_FPS) if self.is_file else 0
-                    frame_interval = 1 / native_fps if native_fps and native_fps > 0 else 1 / self.fps
+                    # A broken header can report 0, NaN, infinity or a clock rate such as 90000 as the frame rate.
+                    frame_interval = 1 / native_fps if 0 < native_fps <= 1000 else 1 / self.fps
                     next_frame_at = time.monotonic()
                     rewound = False
                 if resumed and not self.is_file:
@@ -266,7 +286,21 @@ class ManagedStream(Stream):
                     continue
                 delay = _RETRY_MIN  # the source works again
                 rewound = False
-                self.set_frame(frame)
+                try:
+                    self.set_frame(frame)
+                except ValueError as exc:  # for example the 16-bit frames of a depth camera
+                    log.error(
+                        "Stream %r: %r gives frames that JPEG cannot hold (%s); source closed. Read it in your own "
+                        "code, convert the frames to 8-bit images and pass them to Stream.set_frame().",
+                        self.name,
+                        self._shown,
+                        exc,
+                    )
+                    capture.release()
+                    capture = None
+                    with self._cond:
+                        self._cond.wait_for(lambda: self._stopping)
+                    return
                 if self.is_file:  # play at the file's own frame rate, not as fast as it decodes
                     next_frame_at += frame_interval
                     lag = next_frame_at - time.monotonic()
@@ -274,6 +308,11 @@ class ManagedStream(Stream):
                         next_frame_at = time.monotonic()
                     elif lag > 0 and self._wait(lag):
                         return
+        except Exception:
+            log.exception("Stream %r: capture stopped by an unexpected error", self.name)
+            with self._cond:
+                # With _stopping set, a start() during this thread's exit raises instead of returning with no thread.
+                self._stopping = True
         finally:
             if capture is not None:
                 capture.release()

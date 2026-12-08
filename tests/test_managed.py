@@ -1,6 +1,7 @@
 """ManagedStream's capture thread, reconnects, file pacing and on-demand modes."""
 
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -29,10 +30,17 @@ class FakeCapture:
         return bool(self.behaviour.get("open_ok", True))
 
     def read(self):
+        gate = self.behaviour.get("gate")
+        if gate is not None:
+            gate.wait()
         time.sleep(0.005)  # a camera delivering about 200 frames per second
         self.reads += 1
+        if "error" in self.behaviour:
+            raise self.behaviour["error"]
         if self.reads > self.behaviour.get("fail_after", 10**9):
             return False, None
+        if self.behaviour.get("depth"):
+            return True, np.full((48, 64), 1000 + self.reads, np.uint16)
         return True, np.full((48, 64, 3), self.reads % 255, np.uint8)
 
     def grab(self) -> bool:
@@ -40,7 +48,7 @@ class FakeCapture:
         return True
 
     def get(self, prop) -> float:
-        return 0.0
+        return float(self.behaviour.get("props", {}).get(prop, 0.0))
 
     def set(self, prop, value) -> bool:
         self.props[prop] = value
@@ -77,6 +85,11 @@ def total_reads(opened) -> int:
     return sum(c.reads for c in opened)
 
 
+def set_viewers(monkeypatch, stream: ManagedStream, viewers: int) -> None:
+    monkeypatch.setattr(stream, "_viewer_count", lambda: viewers)
+    stream._viewers_changed()
+
+
 # Modes ------------------------------------------------------------------------------------------------------
 
 
@@ -87,17 +100,17 @@ def test_always_reads_without_viewers(fake_cv2):
     assert opened[0].released
 
 
-def test_fast_on_demand_opens_at_start_and_reads_only_while_watched(fake_cv2):
+def test_fast_on_demand_opens_at_start_and_reads_only_while_watched(fake_cv2, monkeypatch):
     opened, _ = fake_cv2
     with ManagedStream("cam", 0, mode="fast-on-demand", warmup_frames=2) as stream:
         assert wait_for(lambda: len(opened) == 1), "the source opens right away"
         time.sleep(0.2)
         idle_reads = total_reads(opened)
         assert idle_reads <= 1, "at most one frame is read before anyone watches"
-        stream._viewers_changed(1)
+        set_viewers(monkeypatch, stream, 1)
         assert wait_for(lambda: total_reads(opened) > idle_reads + 10)
         assert opened[0].grabs >= 2, "frames buffered while idle are dropped on resume"
-        stream._viewers_changed(0)
+        set_viewers(monkeypatch, stream, 0)
         time.sleep(0.1)
         settled = total_reads(opened)
         time.sleep(0.2)
@@ -106,28 +119,86 @@ def test_fast_on_demand_opens_at_start_and_reads_only_while_watched(fake_cv2):
         assert not opened[0].released, "fast-on-demand keeps the source open"
 
 
-def test_full_on_demand_opens_with_viewers_and_closes_after_grace(fake_cv2):
+def test_full_on_demand_opens_with_viewers_and_closes_after_grace(fake_cv2, monkeypatch):
     opened, _ = fake_cv2
     with ManagedStream("cam", 0, mode="full-on-demand", grace=0.2) as stream:
         time.sleep(0.2)
         assert opened == [], "nothing is opened while nobody watches"
-        stream._viewers_changed(1)
+        set_viewers(monkeypatch, stream, 1)
         assert wait_for(lambda: len(opened) == 1 and opened[0].reads > 5)
-        stream._viewers_changed(0)
+        set_viewers(monkeypatch, stream, 0)
         assert wait_for(lambda: opened[0].released), "closed after the grace period"
         assert stream._frame is not None, "viewers keep seeing the last frame"
-        stream._viewers_changed(1)
+        set_viewers(monkeypatch, stream, 1)
         assert wait_for(lambda: len(opened) == 2 and opened[1].reads > 5), "reopened when a viewer returns"
 
 
-def test_full_on_demand_keeps_the_source_if_a_viewer_returns_within_grace(fake_cv2):
+def test_a_late_viewer_notification_cannot_stop_capture(fake_cv2):
+    opened, _ = fake_cv2
+    with ManagedStream("cam", 0, mode="full-on-demand", grace=0.1) as stream, Server("127.0.0.1", 0) as server:
+        server.add_stream(stream)
+        v = Viewer(server.port, "/cam")
+        v.next_part()
+        assert wait_for(lambda: len(opened) == 1)
+        stream._viewers_changed()  # as from a viewer that left another server's loop just before this one joined
+        time.sleep(0.3)
+        assert not opened[0].released
+        v.close()
+
+
+def test_start_raises_while_a_timed_out_stop_is_still_running(fake_cv2):
+    opened, behaviour = fake_cv2
+    gate = threading.Event()
+    behaviour["gate"] = gate
+    stream = ManagedStream("cam", 0)
+    stream.start()
+    assert wait_for(lambda: len(opened) == 1)
+    stream.stop(timeout=0.1)
+    with pytest.raises(RuntimeError, match="still stopping"):
+        stream.start()
+    gate.set()
+    stream.stop()
+    stream.start()
+    assert wait_for(lambda: len(opened) == 2), "a finished stop lets the stream start again"
+    stream.stop()
+
+
+def test_frames_that_cannot_be_streamed_release_the_source_with_an_error(fake_cv2, caplog):
+    opened, behaviour = fake_cv2
+    behaviour["depth"] = True
+    with caplog.at_level(logging.ERROR, logger="mjpeg_streamer"), ManagedStream("depth", 0):
+        assert wait_for(lambda: len(opened) == 1 and opened[0].released)
+        reads = opened[0].reads
+        time.sleep(0.2)
+        assert opened[0].reads == reads
+        assert len(opened) == 1, "the source is not reopened"
+    assert "uint16" in caplog.text
+    assert "set_frame()" in caplog.text
+
+
+def test_an_unexpected_error_in_the_capture_thread_is_logged(fake_cv2, caplog):
+    opened, behaviour = fake_cv2
+    behaviour["error"] = RuntimeError("driver crashed")
+    stream = ManagedStream("cam", 0)
+    with caplog.at_level(logging.ERROR, logger="mjpeg_streamer"):
+        stream.start()
+        assert wait_for(lambda: stream._capture is not None and not stream._capture.is_alive())
+    assert "driver crashed" in caplog.text
+    assert opened[0].released
+    del behaviour["error"]
+    stream.start()
+    assert wait_for(lambda: total_reads(opened) > 5), "the stream can start again"
+    stream.stop()
+
+
+def test_full_on_demand_keeps_the_source_if_a_viewer_returns_within_grace(fake_cv2, monkeypatch):
     opened, _ = fake_cv2
     with ManagedStream("cam", 0, mode="full-on-demand", grace=1.0) as stream:
-        stream._viewers_changed(1)
+        set_viewers(monkeypatch, stream, 1)
         assert wait_for(lambda: len(opened) == 1)
-        stream._viewers_changed(0)
+        set_viewers(monkeypatch, stream, 0)
         time.sleep(0.2)
-        stream._viewers_changed(1)
+        set_viewers(monkeypatch, stream, 1)
         time.sleep(0.3)
         assert len(opened) == 1
         assert not opened[0].released
@@ -246,6 +317,9 @@ def test_stop_is_prompt_while_idle(fake_cv2):
         ({"source": 1.5}, TypeError),
         ({"source": True}, TypeError),
         ({"source": 0, "grace": -1}, ValueError),
+        ({"source": 0, "grace": float("inf")}, ValueError),
+        ({"source": 0, "grace": float("nan")}, ValueError),
+        ({"source": 0, "grace": 1e10}, ValueError),
         ({"source": 0, "warmup_frames": -1}, ValueError),
     ],
 )
@@ -264,6 +338,31 @@ def write_video(path, frames: int, fps: float) -> str:
         writer.write(np.full((48, 64, 3), (i * 9) % 255, np.uint8))
     writer.release()
     return str(path)
+
+
+def test_a_file_created_after_the_stream_plays_as_a_file(tmp_path, caplog):
+    path = tmp_path / "late.avi"
+    stream = ManagedStream("late", str(path))
+    assert not stream.is_file
+    with caplog.at_level(logging.INFO, logger="mjpeg_streamer"), stream:
+        time.sleep(0.2)
+        os.replace(write_video(tmp_path / "writing.avi", frames=10, fps=20), path)
+        assert wait_for(lambda: "ended; showing its last frame" in caplog.text, timeout=10)
+        assert stream.is_file
+    assert "reconnecting" not in caplog.text
+
+
+@pytest.mark.parametrize("header_fps", [float("inf"), float("nan"), 90000.0])
+def test_a_broken_file_frame_rate_falls_back_to_the_stream_fps(fake_cv2, tmp_path, header_fps):
+    opened, behaviour = fake_cv2
+    behaviour["props"] = {cv2.CAP_PROP_FPS: header_fps}
+    path = tmp_path / "broken.avi"
+    path.write_bytes(b"")
+    with ManagedStream("clip", str(path), fps=10):
+        assert wait_for(lambda: len(opened) == 1)
+        time.sleep(0.5)
+        reads = total_reads(opened)
+    assert 2 <= reads <= 20, f"{reads} reads in 0.5 s at fps=10"
 
 
 class Counting(ManagedStream):
@@ -311,9 +410,9 @@ def test_viewer_hook_runs_outside_the_stream_lock():
     seen = []
 
     class Probe(ManagedStream):
-        def _viewers_changed(self, viewers: int) -> None:
+        def _viewers_changed(self) -> None:
             seen.append(self._lock.locked())
-            super()._viewers_changed(viewers)
+            super()._viewers_changed()
 
     stream = Probe("probe", 0, mode="full-on-demand")
     stream.set_frame(np.zeros((48, 64, 3), np.uint8))
