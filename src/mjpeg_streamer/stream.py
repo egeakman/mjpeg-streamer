@@ -9,7 +9,6 @@ import functools
 import logging
 import threading
 import time
-import warnings
 from collections import deque
 from typing import TYPE_CHECKING, Any, TypeAlias
 
@@ -17,6 +16,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ._cv2 import cv2
+from ._deprecation import deprecated
 from ._encoder import PART_TRAILER, encoder_pool, jpeg_part
 from ._validation import check_fps, check_frame, check_name, check_quality, check_size
 
@@ -30,17 +30,6 @@ log: logging.Logger = logging.getLogger(__name__)
 _Image: TypeAlias = npt.NDArray[np.uint8]
 
 _PLACEHOLDER_SIZE = (320, 240)  # width, height
-
-REMOVAL_DATE = "2028-01-01"
-
-
-def _deprecated(old: str, new: str) -> None:
-    warnings.warn(
-        f"Stream.{old}() is deprecated and will be removed in the first release on or after {REMOVAL_DATE}; "
-        f"use Stream.{new}() instead.",
-        DeprecationWarning,
-        stacklevel=3,
-    )
 
 
 class _RateMeter:
@@ -283,7 +272,7 @@ class Stream:
 
         Deprecated in favor of `latest_frame()`, which needs no event loop.
         """
-        _deprecated("get_frame", "latest_frame")
+        deprecated("get_frame", "latest_frame")
         return self.latest_frame()
 
     async def get_frame_processed(self) -> npt.NDArray[np.uint8]:
@@ -291,7 +280,7 @@ class Stream:
 
         Deprecated in favor of `latest_jpeg()`.
         """
-        _deprecated("get_frame_processed", "latest_jpeg")
+        deprecated("get_frame_processed", "latest_jpeg")
         part = await self._next_part()
         body = part[part.index(b"\r\n\r\n") + 4 : -len(PART_TRAILER)]
         return np.frombuffer(body, dtype=np.uint8)

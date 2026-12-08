@@ -16,9 +16,10 @@ from typing import TypeVar
 from aiohttp import web
 
 from . import _security
+from ._deprecation import REMOVAL_DATE
 from ._encoder import BOUNDARY
 from ._validation import check_count, check_hosts, check_port, check_timeout
-from .stream import REMOVAL_DATE, Stream
+from .stream import Stream
 
 __all__ = ["MjpegServer", "Server"]
 
