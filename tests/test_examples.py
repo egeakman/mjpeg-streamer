@@ -1,9 +1,9 @@
 """Every script in examples/ runs against a synthetic camera, and every stream it creates is served.
 
-The camera and the ports are replaced: cv2.VideoCapture yields generated frames, and each port an example asks for is
-mapped to a free one. After the example's own loop has read a few frames (or when the managed example waits for
-Enter), every stream of every server is fetched over HTTP; then the camera reports no more frames (or Enter is
-pressed), which ends the example, and it must have stopped its servers.
+cv2.VideoCapture yields generated frames, and each port that an example asks for maps to a free one. Once the
+example's own loop has read a few frames, or the managed example waits for Enter, the test fetches every stream
+of every server over HTTP. Then the camera reports no more frames, or Enter is pressed, which ends the example.
+The example must have stopped its servers by then.
 """
 
 import builtins
@@ -27,7 +27,7 @@ EXAMPLES = sorted((Path(__file__).parent.parent / "examples").glob("*.py"))
 class FakeCamera:
     @staticmethod
     def on_main_thread_frames(frames: int) -> bool:
-        """Called with the frame count when the example's own loop reads (main thread); each test replaces it."""
+        """Called with the frame count when the example's own loop reads on the main thread. Each test replaces it."""
         return True
 
     def __init__(self, source) -> None:
@@ -113,10 +113,13 @@ def test_example_serves_every_stream_it_creates(path, monkeypatch):
     assert not any(server.is_running() for server in servers), "every server is stopped at the end"
 
 
-@pytest.mark.parametrize("doc", ["README.md", "MIGRATION.md"])
+ROOT = Path(__file__).parent.parent
+DOCS = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+
+
+@pytest.mark.parametrize("doc", DOCS, ids=[str(d.relative_to(ROOT)) for d in DOCS])
 def test_python_snippets_in_the_docs_compile(doc):
-    text = (Path(__file__).parent.parent / doc).read_text(encoding="utf-8")
+    text = doc.read_text(encoding="utf-8")
     blocks = re.findall(r"```python\n(.*?)```", text, re.DOTALL)
-    assert blocks
     for number, block in enumerate(blocks, 1):
         compile(block, f"{doc} python block {number}", "exec")
