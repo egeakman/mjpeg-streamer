@@ -105,8 +105,9 @@ class Server:
         write_timeout: Seconds a viewer may take to accept a frame before it is disconnected, or None for no
             limit.
         auth: `(username, password)` for HTTP Basic authentication on every page, or None.
-        allowed_hosts: Host header values to accept. The default accepts only loopback names when every
-            address is loopback, and any name otherwise.
+        allowed_hosts: Host names to accept, such as a reverse proxy's domain. Loopback names and the `host`
+            addresses are always accepted. Without this argument, a server that listens only on loopback addresses
+            accepts only loopback names, and other servers accept any name.
         ssl_context: An `ssl.SSLContext` to serve HTTPS, or None.
 
     Raises:
@@ -133,9 +134,11 @@ class Server:
         self._write_timeout = _check_timeout(write_timeout)
         self._auth = _security.check_auth(auth)
         if allowed_hosts is not None:
-            self._allowed_hosts: frozenset[str] | None = frozenset(
-                h.lower() for h in _check_hosts(allowed_hosts)
-            ) | frozenset(h.lower() for h in self._hosts if h not in _WILDCARDS)
+            self._allowed_hosts: frozenset[str] | None = (
+                frozenset(h.lower() for h in _check_hosts(allowed_hosts))
+                | frozenset(h.lower() for h in self._hosts if h not in _WILDCARDS)
+                | _security.LOOPBACK_NAMES
+            )
         else:
             self._allowed_hosts = _security.default_allowed_hosts(self._hosts)
         if ssl_context is not None and not isinstance(ssl_context, ssl.SSLContext):

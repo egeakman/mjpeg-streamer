@@ -26,6 +26,13 @@ def build_parser() -> argparse.ArgumentParser:
         prog="mjpeg-streamer", description="Serve cameras, video files and network streams as MJPEG over HTTP."
     )
     parser.add_argument("--host", action="append", help="Address to listen on (repeatable; default localhost)")
+    parser.add_argument(
+        "--allowed-hosts",
+        nargs="+",
+        action="extend",
+        metavar="HOST",
+        help="Host names to accept, such as a reverse proxy's domain",
+    )
     parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default 8080)")
     parser.add_argument("--prefix", type=str, default="source", help="Name prefix for the streams")
     parser.add_argument(
@@ -133,7 +140,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         ssl_context.load_cert_chain(args.tls_cert, args.tls_key)
 
     try:
-        server = Server(args.host or ["localhost"], args.port, auth=auth, ssl_context=ssl_context)
+        server = Server(
+            args.host or ["localhost"],
+            args.port,
+            auth=auth,
+            allowed_hosts=args.allowed_hosts,
+            ssl_context=ssl_context,
+        )
         streams = [
             ManagedStream(
                 name,

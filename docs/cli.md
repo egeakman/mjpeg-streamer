@@ -18,6 +18,7 @@ http://localhost:8080/ender_3_pro_video_file_mp4
 |---|---|---|
 | `-s`, `--source` | `0` | Camera index, video file, device path or URL. Repeat for more sources. |
 | `--host` | `localhost` | Address to listen on. Repeat for more. `0.0.0.0` listens on every address. |
+| `--allowed-hosts` | off | Host names to accept, such as a reverse proxy's domain: `--allowed-hosts cam.example.com cam.lan`. See [Security](security.md). |
 | `--port` | `8080` | Port to listen on |
 | `--prefix` | `source` | Start of each stream name |
 | `--width`, `--height` | `640`, `480` | Size of the streamed picture |

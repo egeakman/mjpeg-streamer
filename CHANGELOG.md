@@ -43,7 +43,7 @@ Removed in the first release on or after 2028-01-01.
 - Security headers on the index page.
 - `Stream.latest_frame()`, `Stream.latest_jpeg()`, `Server.remove_stream()`, `Server.streams`, and `Server.urls()`.
 - `size`, `quality`, and `fps` settable while streaming.
-- CLI options `--mode`, `--grace`, `--loop`, `--auth`, `--tls-cert`, `--tls-key`, `--log-level`, `--version`.
+- CLI options `--mode`, `--grace`, `--loop`, `--auth`, `--allowed-hosts`, `--tls-cert`, `--tls-key`, `--log-level`, `--version`.
 - Complete type hints (`py.typed`).
 - [Documentation site](https://github.com/egeakman/mjpeg-streamer/blob/main/docs/index.md) with an API reference.
 
