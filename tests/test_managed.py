@@ -35,8 +35,12 @@ class FakeCapture:
             gate.wait()
         time.sleep(0.005)  # a camera delivering about 200 frames per second
         self.reads += 1
+        if "error" in self.behaviour:
+            raise self.behaviour["error"]
         if self.reads > self.behaviour.get("fail_after", 10**9):
             return False, None
+        if self.behaviour.get("depth"):
+            return True, np.full((48, 64), 1000 + self.reads, np.uint16)
         return True, np.full((48, 64, 3), self.reads % 255, np.uint8)
 
     def grab(self) -> bool:
@@ -156,6 +160,34 @@ def test_start_raises_while_a_timed_out_stop_is_still_running(fake_cv2):
     stream.stop()
     stream.start()
     assert wait_for(lambda: len(opened) == 2), "a finished stop lets the stream start again"
+    stream.stop()
+
+
+def test_frames_that_cannot_be_streamed_release_the_source_with_an_error(fake_cv2, caplog):
+    opened, behaviour = fake_cv2
+    behaviour["depth"] = True
+    with caplog.at_level(logging.ERROR, logger="mjpeg_streamer"), ManagedStream("depth", 0):
+        assert wait_for(lambda: len(opened) == 1 and opened[0].released)
+        reads = opened[0].reads
+        time.sleep(0.2)
+        assert opened[0].reads == reads
+        assert len(opened) == 1, "the source is not reopened"
+    assert "uint16" in caplog.text
+    assert "set_frame()" in caplog.text
+
+
+def test_an_unexpected_error_in_the_capture_thread_is_logged(fake_cv2, caplog):
+    opened, behaviour = fake_cv2
+    behaviour["error"] = RuntimeError("driver crashed")
+    stream = ManagedStream("cam", 0)
+    with caplog.at_level(logging.ERROR, logger="mjpeg_streamer"):
+        stream.start()
+        assert wait_for(lambda: stream._capture is not None and not stream._capture.is_alive())
+    assert "driver crashed" in caplog.text
+    assert opened[0].released
+    del behaviour["error"]
+    stream.start()
+    assert wait_for(lambda: total_reads(opened) > 5), "the stream can start again"
     stream.stop()
 
 

@@ -53,7 +53,8 @@ class ManagedStream(Stream):
 
     A background thread reads the source with OpenCV. Cameras and network streams reconnect with back-off
     after errors. Local video files play at their own frame rate. Remote video files and image sequences play as
-    fast as they decode and start over when they end.
+    fast as they decode and start over when they end. If a source gives frames that are not 8-bit images, such as
+    a depth camera, the stream closes it and logs an error.
 
     | `mode` | Source | Read |
     |---|---|---|
@@ -285,7 +286,21 @@ class ManagedStream(Stream):
                     continue
                 delay = _RETRY_MIN  # the source works again
                 rewound = False
-                self.set_frame(frame)
+                try:
+                    self.set_frame(frame)
+                except ValueError as exc:  # for example the 16-bit frames of a depth camera
+                    log.error(
+                        "Stream %r: %r gives frames that JPEG cannot hold (%s); source closed. Read it in your own "
+                        "code, convert the frames to 8-bit images and pass them to Stream.set_frame().",
+                        self.name,
+                        self._shown,
+                        exc,
+                    )
+                    capture.release()
+                    capture = None
+                    with self._cond:
+                        self._cond.wait_for(lambda: self._stopping)
+                    return
                 if self.is_file:  # play at the file's own frame rate, not as fast as it decodes
                     next_frame_at += frame_interval
                     lag = next_frame_at - time.monotonic()
@@ -293,6 +308,11 @@ class ManagedStream(Stream):
                         next_frame_at = time.monotonic()
                     elif lag > 0 and self._wait(lag):
                         return
+        except Exception:
+            log.exception("Stream %r: capture stopped by an unexpected error", self.name)
+            with self._cond:
+                # With _stopping set, a start() during this thread's exit raises instead of returning with no thread.
+                self._stopping = True
         finally:
             if capture is not None:
                 capture.release()
