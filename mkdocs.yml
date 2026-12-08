@@ -1,0 +1,73 @@
+site_name: mjpeg-streamer
+site_description: Stream cameras, video files and numpy images to the browser as MJPEG over HTTP.
+site_url: https://mjpeg-streamer.readthedocs.io/en/stable/
+repo_url: https://github.com/egeakman/mjpeg-streamer
+repo_name: egeakman/mjpeg-streamer
+edit_uri: edit/main/docs/
+copyright: Licensed under AGPL-3.0-or-later
+
+theme:
+  name: material
+  features:
+    - content.code.copy
+    - navigation.footer
+    - navigation.sections
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Light mode
+
+nav:
+  - Home: index.md
+  - Install: install.md
+  - Command line: cli.md
+  - Library: library.md
+  - How it works: how-it-works.md
+  - Security: security.md
+  - API reference: api.md
+  - Upgrading from 2024.2.8: migration.md
+  - Changelog: changelog.md
+  - Contributing: contributing.md
+  - Releasing: releasing.md
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: google
+            filters: ["!^_"]
+            heading_level: 2
+            members_order: source
+            merge_init_into_class: true
+            separate_signature: true
+            show_root_heading: true
+            show_signature_annotations: true
+            show_source: false
+            show_symbol_type_heading: true
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format

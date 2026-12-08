@@ -4,6 +4,11 @@ dist/
 build/
 *.exe
 *.spec
+.hypothesis/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+.claude/
+.venv/
+.DS_Store
+site/
