@@ -1,7 +1,8 @@
 # mjpeg-streamer
 
 Stream cameras, video files, network streams and [numpy](https://numpy.org/) images to the browser as MJPEG over HTTP, from the command
-line or from Python.
+line or from Python. Use it to watch a robot's camera on a dashboard, check a computer-vision pipeline from your
+laptop, follow a 3D print or a lab experiment, or put a single-board computer's camera on a web page.
 
 | Feature | |
 |---|---|
@@ -24,7 +25,25 @@ mjpeg-streamer --source 0
 Open <http://localhost:8080/> and pick the stream. If you already have [OpenCV](https://opencv.org/), install plain `mjpeg-streamer`.
 The [install page](install.md) has the details.
 
-From Python:
+From Python, with frames from your own code:
+
+```python
+import cv2
+from mjpeg_streamer import Server, Stream
+
+capture = cv2.VideoCapture(0)
+stream = Stream("edges", size=(640, 480))
+
+with Server("localhost", 8080) as server:
+    server.add_stream(stream)
+    while True:
+        ok, frame = capture.read()
+        if not ok:
+            break
+        stream.set_frame(cv2.Canny(frame, 100, 200))  # or any processing of your own
+```
+
+Or let mjpeg-streamer read the camera:
 
 ```python
 from mjpeg_streamer import ManagedStream, Server
