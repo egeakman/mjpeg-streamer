@@ -46,7 +46,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "aiohttp>=3.14",
+  "aiohttp>=3.14.4",
   "numpy>=1.24",
 ]
 optional-dependencies.opencv = [ "opencv-python-headless>=4.8.1.78" ]
