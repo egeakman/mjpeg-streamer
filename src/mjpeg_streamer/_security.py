@@ -6,6 +6,7 @@ import base64
 import binascii
 import hmac
 import ipaddress
+import socket
 from collections.abc import Iterable
 
 from aiohttp import web
@@ -30,12 +31,14 @@ STREAM_HEADERS = {
 
 
 def is_loopback(host: str) -> bool:
-    if host == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
+    """Return whether every address that `host` resolves to is a loopback address."""
+    if not host:
         return False
+    try:
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        return False
+    return bool(infos) and all(ipaddress.ip_address(info[4][0]).is_loopback for info in infos)
 
 
 def default_allowed_hosts(bind_hosts: Iterable[str]) -> frozenset[str] | None:

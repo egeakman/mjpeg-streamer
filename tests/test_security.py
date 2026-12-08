@@ -11,8 +11,8 @@ import time
 import numpy as np
 import pytest
 
-from mjpeg_streamer import Server, Stream
-from tests.helpers import Viewer, solid
+from mjpeg_streamer import Server, Stream, _security
+from tests.helpers import Viewer, free_port, solid
 
 
 def streaming(name: str = "cam", **kwargs) -> Stream:
@@ -85,6 +85,30 @@ def test_loopback_server_rejects_foreign_host_headers():
         assert get(server.port, "/", {"Host": "evil.example"}).status == 403
         assert get(server.port, "/", {"Host": f"localhost:{server.port}"}).status == 200
         assert get(server.port, "/cam", {"Host": f"127.0.0.1:{server.port}"}).status == 200
+
+
+@pytest.mark.parametrize(
+    ("host", "loopback"),
+    [
+        ("localhost", True),
+        ("LOCALHOST", True),
+        ("127.0.0.1", True),
+        ("::1", True),
+        ("0.0.0.0", False),
+        ("::", False),
+        ("", False),
+        ("192.168.1.10", False),
+    ],
+)
+def test_loopback_is_what_the_host_resolves_to(host, loopback):
+    assert _security.is_loopback(host) is loopback
+
+
+def test_localhost_in_capitals_still_rejects_foreign_host_headers():
+    with Server("LOCALHOST", free_port()) as server:
+        server.add_stream(streaming())
+        assert get(server.port, "/", {"Host": "evil.example"}).status == 403
+        assert get(server.port, "/", {"Host": f"localhost:{server.port}"}).status == 200
 
 
 def test_wildcard_server_accepts_any_host_by_default():
