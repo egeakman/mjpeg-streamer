@@ -94,8 +94,8 @@ class ManagedStream(Stream):
             raise ValueError(f"source must be a camera index >= 0 or a non-empty string, got {source!r}")
         if mode not in MODES:
             raise ValueError(f"mode must be one of {', '.join(MODES)}, got {mode!r}")
-        if not isinstance(grace, (int, float)) or isinstance(grace, bool) or grace < 0:
-            raise ValueError(f"grace must be a number >= 0, got {grace!r}")
+        if not isinstance(grace, (int, float)) or isinstance(grace, bool) or not 0 <= grace <= threading.TIMEOUT_MAX:
+            raise ValueError(f"grace must be between 0 and {threading.TIMEOUT_MAX:.0f} seconds, got {grace!r}")
         if not isinstance(warmup_frames, int) or isinstance(warmup_frames, bool) or warmup_frames < 0:
             raise ValueError(f"warmup_frames must be an int >= 0, got {warmup_frames!r}")
         self._source = source

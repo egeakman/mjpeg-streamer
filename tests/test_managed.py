@@ -266,6 +266,9 @@ def test_stop_is_prompt_while_idle(fake_cv2):
         ({"source": 1.5}, TypeError),
         ({"source": True}, TypeError),
         ({"source": 0, "grace": -1}, ValueError),
+        ({"source": 0, "grace": float("inf")}, ValueError),
+        ({"source": 0, "grace": float("nan")}, ValueError),
+        ({"source": 0, "grace": 1e10}, ValueError),
         ({"source": 0, "warmup_frames": -1}, ValueError),
     ],
 )

@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import html
 import logging
+import math
 import socket
 import ssl
 import threading
@@ -60,8 +61,8 @@ def _check_count(name: str, value: object) -> int:
 def _check_timeout(value: object) -> float | None:
     if value is None:
         return None
-    if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
-        raise ValueError(f"write_timeout must be a positive number or None, got {value!r}")
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not (value > 0 and math.isfinite(value)):
+        raise ValueError(f"write_timeout must be a positive finite number or None, got {value!r}")
     return float(value)
 
 

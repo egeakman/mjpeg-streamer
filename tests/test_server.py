@@ -161,6 +161,12 @@ def test_host_list_is_copied_not_changed():
     assert hosts == ["127.0.0.1", "0.0.0.0", "127.0.0.1"]
 
 
+@pytest.mark.parametrize("write_timeout", [0, -1, float("inf"), float("nan")])
+def test_write_timeout_must_be_a_finite_positive_number(write_timeout):
+    with pytest.raises(ValueError, match="write_timeout"):
+        Server("127.0.0.1", 0, write_timeout=write_timeout)
+
+
 def test_wildcard_binds_directly():
     with Server("0.0.0.0", 0) as server:
         server.add_stream(streaming())
