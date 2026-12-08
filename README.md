@@ -24,7 +24,7 @@ mjpeg-streamer --source 0
 ```
 
 Open <http://localhost:8080/> and pick the stream. If you already have OpenCV, install plain `mjpeg-streamer`.
-The [install page](https://mjpeg-streamer.readthedocs.io/en/stable/install/) has the details.
+The [install page](https://mjpeg-streamer.readthedocs.io/stable/install/) has the details.
 
 ```python
 from mjpeg_streamer import Server, Stream
@@ -42,15 +42,15 @@ server.start()
 
 | Page | Covers |
 |---|---|
-| [Install](https://mjpeg-streamer.readthedocs.io/en/stable/install/) | OpenCV packages, Python versions, board builds |
-| [Command line](https://mjpeg-streamer.readthedocs.io/en/stable/cli/) | Every option, sources, running as a service |
-| [Library](https://mjpeg-streamer.readthedocs.io/en/stable/library/) | `Stream`, `ManagedStream`, `Server` with examples |
-| [How it works](https://mjpeg-streamer.readthedocs.io/en/stable/how-it-works/) | Threads, encoding and delivery |
-| [Security](https://mjpeg-streamer.readthedocs.io/en/stable/security/) | Defaults, passwords, HTTPS, exposing streams |
-| [API reference](https://mjpeg-streamer.readthedocs.io/en/stable/api/) | Every public class and method |
-| [Upgrading from 2024.2.8](https://mjpeg-streamer.readthedocs.io/en/stable/migration/) | Deprecated names and changed behavior |
-| [Changelog](https://mjpeg-streamer.readthedocs.io/en/stable/changelog/) | Every release |
-| [Contributing](https://mjpeg-streamer.readthedocs.io/en/stable/contributing/) | Setup, checks, benchmarks |
+| [Install](https://mjpeg-streamer.readthedocs.io/stable/install/) | OpenCV packages, Python versions, board builds |
+| [Command line](https://mjpeg-streamer.readthedocs.io/stable/cli/) | Every option, sources, running as a service |
+| [Library](https://mjpeg-streamer.readthedocs.io/stable/library/) | `Stream`, `ManagedStream`, `Server` with examples |
+| [How it works](https://mjpeg-streamer.readthedocs.io/stable/how-it-works/) | Threads, encoding and delivery |
+| [Security](https://mjpeg-streamer.readthedocs.io/stable/security/) | Defaults, passwords, HTTPS, exposing streams |
+| [API reference](https://mjpeg-streamer.readthedocs.io/stable/api/) | Every public class and method |
+| [Upgrading from 2024.2.8](https://mjpeg-streamer.readthedocs.io/stable/migration/) | Deprecated names and changed behavior |
+| [Changelog](https://mjpeg-streamer.readthedocs.io/stable/changelog/) | Every release |
+| [Contributing](https://mjpeg-streamer.readthedocs.io/stable/contributing/) | Setup, checks, benchmarks |
 
 ## License
 
