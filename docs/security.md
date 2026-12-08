@@ -1,7 +1,7 @@
 # Security
 
-mjpeg-streamer is made for home and small networks. For the internet, put it behind a reverse proxy such as Caddy or
-nginx that handles HTTPS and logins, and keep mjpeg-streamer on `localhost`. A proxy that passes on the visitor's
+mjpeg-streamer is made for home and small networks. For the internet, put it behind a reverse proxy such as [Caddy](https://caddyserver.com/) or
+[nginx](https://nginx.org/) that handles HTTPS and logins, and keep mjpeg-streamer on `localhost`. A proxy that passes on the visitor's
 `Host` header, as Caddy does by default, needs its domain in `allowed_hosts` or `--allowed-hosts`.
 
 ## Defaults
@@ -27,7 +27,7 @@ nginx that handles HTTPS and logins, and keep mjpeg-streamer on `localhost`. A p
 
 The server accepts the listed names in addition to `localhost`, `127.0.0.1`, `::1` and its listen addresses.
 
-The password uses HTTP Basic authentication, which browsers, VLC, Home Assistant and OctoPrint support. It travels
+The password uses HTTP Basic authentication, which browsers, [VLC](https://www.videolan.org/vlc/), [Home Assistant](https://www.home-assistant.io/) and [OctoPrint](https://octoprint.org/) support. It travels
 readably over plain HTTP, so combine it with HTTPS outside your own network. The server does not slow down repeated
 guesses, so use a long random password.
 

@@ -54,8 +54,8 @@ Ctrl+C and SIGTERM both release every source and exit with status 0.
 
 | Supervisor | Note |
 |---|---|
-| systemd | Works as is |
-| Docker | Use the exec form `CMD ["mjpeg-streamer", ...]`, or `docker run --init`, so the process gets SIGTERM |
+| [systemd](https://systemd.io/) | Works as is |
+| [Docker](https://www.docker.com/) | Use the exec form `CMD ["mjpeg-streamer", ...]`, or `docker run --init`, so the process gets SIGTERM |
 
 ```ini
 # /etc/systemd/system/mjpeg-streamer.service

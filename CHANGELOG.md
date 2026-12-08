@@ -5,7 +5,7 @@ Versions are release dates, `YYYY.M.D`.
 ## Unreleased
 
 The first release since `2024.2.8`, with a new streaming core, server and command line. Code written for `2024.2.8`
-keeps working. See [Upgrading from 2024.2.8](https://github.com/egeakman/mjpeg-streamer/blob/main/docs/migration.md).
+keeps working. See [Upgrading from 2024.2.8](https://mjpeg-streamer.readthedocs.io/stable/migration/).
 
 The license changes from AGPL-3.0-or-later to Apache-2.0. Releases up to `2024.2.8` stay under AGPL-3.0-or-later.
 
@@ -13,13 +13,13 @@ The license changes from AGPL-3.0-or-later to Apache-2.0. Releases up to `2024.2
 
 | Area | `2024.2.8` | Now |
 |---|---|---|
-| Python | 3.6 and newer | 3.10 and newer. pip installs `2024.2.8` on 3.6 to 3.9. |
-| OpenCV | `opencv-python` installed | Not installed. `mjpeg-streamer[opencv]` adds `opencv-python-headless`. |
+| Python | 3.6 and newer | 3.10 and newer. [pip](https://pip.pypa.io/) installs `2024.2.8` on 3.6 to 3.9. |
+| [OpenCV](https://opencv.org/) | `opencv-python` installed | Not installed. `mjpeg-streamer[opencv]` adds `opencv-python-headless`. |
 | `stop()` | Raised `GracefulExit` in the caller | Stops the server and returns |
 | `start()` | Returned at once | Returns once listening, raises start-up errors such as a taken port |
 | Stream names | Anything | 1 to 64 characters of `a-z`, `0-9`, `_`, `-` after lower-casing |
 | Arguments | Unchecked | `TypeError` or `ValueError`, and `fps` must be above 0 |
-| `get_bandwidth()` | Size of the last 30 frames | Bytes per second sent to all viewers (#24) |
+| `get_bandwidth()` | Size of the last 30 frames | Bytes per second sent to all viewers ([#24](https://github.com/egeakman/mjpeg-streamer/issues/24)) |
 | Before the first frame | 240x320 single-channel image | Black image at the stream's size |
 | `HEAD` on a stream | 200 | 405 |
 | Unexpected Host header, localhost-only server | Served | 403, or 400 for a malformed Host |
@@ -39,31 +39,31 @@ Removed in the first release on or after 2028-01-01.
 
 - `ManagedStream` reads a camera, video file or URL on its own thread, reconnects with back-off, plays files at their
   frame rate and can loop them. Cameras capture at the stream's size.
-- On-demand capture modes `fast-on-demand` and `full-on-demand` (#5).
-- Adding and removing streams while the server runs, restarting a stopped server, servers as context managers (#27).
+- On-demand capture modes `fast-on-demand` and `full-on-demand` ([#5](https://github.com/egeakman/mjpeg-streamer/issues/5)).
+- Adding and removing streams while the server runs, restarting a stopped server, servers as context managers ([#27](https://github.com/egeakman/mjpeg-streamer/issues/27)).
 - `Server` options for viewer limits, a write timeout, HTTP Basic auth, HTTPS and a Host allowlist.
 - Security headers on the index page.
 - `Stream.latest_frame()`, `Stream.latest_jpeg()`, `Server.remove_stream()`, `Server.streams`, and `Server.urls()`.
 - `size`, `quality`, and `fps` settable while streaming.
 - CLI options `--mode`, `--grace`, `--loop`, `--auth`, `--allowed-hosts`, `--tls-cert`, `--tls-key`, `--log-level`, `--version`.
 - Complete type hints (`py.typed`).
-- [Documentation site](https://github.com/egeakman/mjpeg-streamer/blob/main/docs/index.md) with an API reference.
+- [Documentation site](https://mjpeg-streamer.readthedocs.io/) with an API reference.
 
 ### Fixed
 
-- Each frame is encoded once for all viewers instead of once per viewer (#12, #13).
+- Each frame is encoded once for all viewers instead of once per viewer ([#12](https://github.com/egeakman/mjpeg-streamer/issues/12), [#13](https://github.com/egeakman/mjpeg-streamer/issues/13)).
 - Each viewer gets the full frame rate. Before, each viewer drifted below it.
 - Cameras slower than `fps` play smoothly, because each frame goes out as it arrives instead of on a fixed clock.
 - A still frame is resent once a second instead of `fps` times.
-- Capture runs on its own thread (#17).
-- Index links work from any address (thanks to the author of #30).
+- Capture runs on its own thread ([#17](https://github.com/egeakman/mjpeg-streamer/issues/17)).
+- Index links work from any address as proposed by [@scorbett123](https://github.com/scorbett123) in [#30](https://github.com/egeakman/mjpeg-streamer/pull/30).
 - Disconnecting viewers no longer log errors.
 - The CLI keeps the order of sources, idles without CPU, exits with status 0 on Ctrl+C or SIGTERM after releasing
   every source, and keeps passwords and query strings out of names, the page and the log.
 
 ### Removed
 
-- The `netifaces` dependency. `0.0.0.0` binds every interface directly (#29).
+- The `netifaces` dependency. `0.0.0.0` binds every interface directly ([#29](https://github.com/egeakman/mjpeg-streamer/issues/29)).
 
 ### Performance
 
@@ -88,7 +88,7 @@ Removed in the first release on or after 2028-01-01.
 | Setup | |
 |---|---|
 | Machine | MacBook Air, Apple M4 with 4 performance and 6 efficiency cores, 16 GB, macOS 27.3. On AC power, only a terminal open. |
-| Software | Python 3.15.2, OpenCV 5.1.0, aiohttp 3.14.5 and numpy 2.5.5 for both versions |
+| Software | Python 3.15.2, OpenCV 5.1.0, [aiohttp](https://docs.aiohttp.org/) 3.14.5 and [numpy](https://numpy.org/) 2.5.5 for both versions |
 | [`benchmarks/bench.py`](https://github.com/egeakman/mjpeg-streamer/blob/main/benchmarks/bench.py) | A producer thread sets 1280x720 frames 30 times a second, resized to the stream's size. Viewer threads read over `127.0.0.1` from the server in its own process: 2 s warm-up, then 10 s measured. |
 | [`benchmarks/ondemand.py`](https://github.com/egeakman/mjpeg-streamer/blob/main/benchmarks/ondemand.py) | A `ManagedStream` reads a looping 30 fps 640x480 video file at quality 50. The server runs in its own process. |
 | Server CPU | CPU time of the server process, frame producer included, as a share of one core |

@@ -18,7 +18,7 @@ uv run prek install      # run the hooks on each commit
 | Lint and format | `uv run prek run --all-files` | yes |
 | Types | `uv run ty check` and `uv run pyright` | yes |
 | Public API fully typed | `uv run pyright --verifytypes mjpeg_streamer --ignoreexternal` | yes |
-| Docs | `uv run zensical serve`, then <http://localhost:8000> | Strict build on every push. Read the Docs posts a preview link on each pull request. |
+| Docs | `uv run zensical serve`, then <http://localhost:8000> | Strict build on every push. [Read the Docs](https://about.readthedocs.com/) posts a preview link on each pull request. |
 
 No test needs a camera. The contract tests in `tests/contract` also run against the `2024.2.8` release in CI.
 
@@ -34,5 +34,5 @@ Close other apps first. Background load raises both latency and CPU.
 
 ## Dependencies
 
-Lower bounds live in `pyproject.toml`, exact versions in `uv.lock`. Dependabot updates the lock file, the GitHub
+Lower bounds live in `pyproject.toml`, exact versions in `uv.lock`. [Dependabot](https://docs.github.com/en/code-security/dependabot) updates the lock file, the GitHub
 Actions and the pre-commit hooks monthly.
