@@ -316,6 +316,7 @@ class Stream:
 
     def __init__(self, name: str, size: tuple[int, int] | None = None, quality: int = 50, fps: float = 30) -> None:
         self.name: str = _check_name(name)
+        self._given_name = name
         self._lock = threading.Lock()
         self._size = _check_size(size)
         self._quality = _check_quality(quality)

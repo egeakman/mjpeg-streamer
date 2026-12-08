@@ -167,13 +167,17 @@ class Server:
         """Stop serving a stream and disconnect its viewers. Allowed while the server runs.
 
         Args:
-            stream: The stream, or its name.
+            stream: The stream, or its name as given to `Stream` or as it appears in the URL.
 
         Raises:
             KeyError: No stream has that name.
         """
-        name = stream.name if isinstance(stream, Stream) else stream
         with self._lock:
+            if isinstance(stream, Stream):
+                name = stream.name
+            else:
+                match = next((s.name for s in self._streams.values() if stream in (s.name, s._given_name)), None)
+                name = stream if match is None else match
             removed = self._streams.pop(name, None)
             if removed is None:
                 raise KeyError(f"no stream named {name!r}")
