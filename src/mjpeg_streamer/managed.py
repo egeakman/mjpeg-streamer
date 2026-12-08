@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import threading
 import time
 from typing import TypeVar
-from urllib.parse import unquote, urlsplit
 
 from ._cv2 import cv2
+from ._security import safe_source
 from .stream import Stream
 
 __all__ = ["ManagedStream"]
@@ -21,32 +20,10 @@ _M = TypeVar("_M", bound="ManagedStream")
 
 MODES = ("always", "fast-on-demand", "full-on-demand")
 _RETRY_MIN, _RETRY_MAX = 0.5, 10.0
-_USERINFO = re.compile(r"://[^/\s]*@")  # up to the last "@", so a password containing "@" is removed whole
-_SECRET_PROPERTY = re.compile(r"""(?i)\b(user-?pw|user-?id|passw(?:or)?d|pwd|token|key)=("[^"]*"|'[^']*'|\S+)""")
-_URL_QUERY = re.compile(r"(://[^\s\"'?#]*)[?#][^\s\"']*")
 
 
 def _is_local_file(source: int | str) -> bool:
     return isinstance(source, str) and "://" not in source and os.path.isfile(source)
-
-
-def safe_source(source: int | str) -> str:
-    """Return `source` without credentials, for stream names and logs.
-
-    URLs lose their user, password, query and fragment, and any path that holds parameters, because some
-    cameras put `user=...&password=...` there.
-    """
-    if not (isinstance(source, str) and "://" in source):
-        return str(source)
-    parts = urlsplit(source)
-    if not parts.netloc:  # a GStreamer pipeline or similar with a URL inside
-        return _SECRET_PROPERTY.sub(r"\1=***", _URL_QUERY.sub(r"\1", _USERINFO.sub("://", source)))
-    try:
-        port = f":{parts.port}" if parts.port else ""
-    except ValueError:
-        port = ""
-    path = "" if "=" in unquote(parts.path) else parts.path
-    return f"{parts.scheme}://{parts.hostname or ''}{port}{path}"
 
 
 class ManagedStream(Stream):

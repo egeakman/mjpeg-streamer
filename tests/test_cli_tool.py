@@ -13,8 +13,8 @@ import psutil
 import pytest
 
 from mjpeg_streamer import ManagedStream
+from mjpeg_streamer._security import safe_source
 from mjpeg_streamer.cli import _stop_all, main, parse_source, stream_name, unique_names
-from mjpeg_streamer.managed import safe_source
 from tests.helpers import free_port, wait_for_port
 
 

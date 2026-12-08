@@ -1,4 +1,4 @@
-"""Request checks and response headers for the server."""
+"""Who may connect, what the server sends back, and which secrets stay out of names and logs."""
 
 from __future__ import annotations
 
@@ -6,13 +6,19 @@ import base64
 import binascii
 import hmac
 import ipaddress
+import re
 import socket
-from collections.abc import Iterable
+from collections.abc import Sequence
+from urllib.parse import unquote, urlsplit
 
 from aiohttp import web
 from aiohttp.typedefs import Handler, Middleware
 
 LOOPBACK_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
+WILDCARDS = frozenset({"0.0.0.0", "::", ""})
+_USERINFO = re.compile(r"://[^/\s]*@")  # up to the last "@", so a password containing "@" is removed whole
+_SECRET_PROPERTY = re.compile(r"""(?i)\b(user-?pw|user-?id|passw(?:or)?d|pwd|token|key)=("[^"]*"|'[^']*'|\S+)""")
+_URL_QUERY = re.compile(r"(://[^\s\"'?#]*)[?#][^\s\"']*")
 
 INDEX_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
@@ -41,12 +47,40 @@ def is_loopback(host: str) -> bool:
     return bool(infos) and all(ipaddress.ip_address(info[4][0]).is_loopback for info in infos)
 
 
-def default_allowed_hosts(bind_hosts: Iterable[str]) -> frozenset[str] | None:
-    """Loopback-only servers accept only loopback Host headers; others accept any unless configured."""
-    hosts = list(bind_hosts)
-    if hosts and all(is_loopback(h) for h in hosts):
-        return LOOPBACK_NAMES | {h.lower() for h in hosts}
+def allowed_hosts(bind_hosts: Sequence[str], names: Sequence[str] | None) -> frozenset[str] | None:
+    """Return the Host header names to accept, or None to accept any.
+
+    Listed `names` add to the loopback names and the listen addresses. Without them, a server whose addresses are
+    all loopback accepts only loopback names, and any other server accepts any name.
+    """
+    if names is not None:
+        return (
+            frozenset(n.lower() for n in names)
+            | frozenset(h.lower() for h in bind_hosts if h not in WILDCARDS)
+            | LOOPBACK_NAMES
+        )
+    if bind_hosts and all(is_loopback(h) for h in bind_hosts):
+        return LOOPBACK_NAMES | {h.lower() for h in bind_hosts}
     return None
+
+
+def safe_source(source: int | str) -> str:
+    """Return `source` without credentials, for stream names and logs.
+
+    URLs lose their user, password, query and fragment, and any path that holds parameters, because some
+    cameras put `user=...&password=...` there.
+    """
+    if not (isinstance(source, str) and "://" in source):
+        return str(source)
+    parts = urlsplit(source)
+    if not parts.netloc:  # a GStreamer pipeline or similar with a URL inside
+        return _SECRET_PROPERTY.sub(r"\1=***", _URL_QUERY.sub(r"\1", _USERINFO.sub("://", source)))
+    try:
+        port = f":{parts.port}" if parts.port else ""
+    except ValueError:
+        port = ""
+    path = "" if "=" in unquote(parts.path) else parts.path
+    return f"{parts.scheme}://{parts.hostname or ''}{port}{path}"
 
 
 def check_auth(auth: object) -> tuple[bytes, bytes] | None:

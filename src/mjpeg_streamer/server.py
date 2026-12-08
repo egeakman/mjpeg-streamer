@@ -26,7 +26,6 @@ log: logging.Logger = logging.getLogger(__name__)
 _S = TypeVar("_S", bound="Server")
 
 CONTENT_TYPE = f"multipart/x-mixed-replace;boundary={BOUNDARY}"
-_WILDCARDS = frozenset({"0.0.0.0", "::", ""})
 # Viewers are ended by on_shutdown; this only bounds what is left.
 _SHUTDOWN_TIMEOUT = 1.0
 
@@ -136,14 +135,9 @@ class Server:
         self._max_per_stream = _check_count("max_viewers_per_stream", max_viewers_per_stream)
         self._write_timeout = _check_timeout(write_timeout)
         self._auth = _security.check_auth(auth)
-        if allowed_hosts is not None:
-            self._allowed_hosts: frozenset[str] | None = (
-                frozenset(h.lower() for h in _check_hosts(allowed_hosts))
-                | frozenset(h.lower() for h in self._hosts if h not in _WILDCARDS)
-                | _security.LOOPBACK_NAMES
-            )
-        else:
-            self._allowed_hosts = _security.default_allowed_hosts(self._hosts)
+        self._allowed_hosts = _security.allowed_hosts(
+            self._hosts, None if allowed_hosts is None else _check_hosts(allowed_hosts)
+        )
         if ssl_context is not None and not isinstance(ssl_context, ssl.SSLContext):
             raise TypeError("ssl_context must be an ssl.SSLContext or None")
         self._ssl_context = ssl_context
@@ -311,7 +305,7 @@ class Server:
         port = self.port
         names: list[str] = []
         for host in self._hosts:
-            if host in _WILDCARDS:
+            if host in _security.WILDCARDS:
                 names += ["localhost", socket.gethostname()]
             else:
                 names.append(f"[{host}]" if ":" in host else host)
