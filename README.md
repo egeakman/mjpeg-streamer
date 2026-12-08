@@ -56,4 +56,7 @@ with camera, Server("localhost", 8080) as server:
 
 ## License
 
-[Apache-2.0](https://github.com/egeakman/mjpeg-streamer/blob/main/LICENSE). Releases up to `2024.2.8` are under AGPL-3.0-or-later.
+Copyright 2023 Ege Akman
+
+Licensed under [Apache-2.0](https://github.com/egeakman/mjpeg-streamer/blob/main/LICENSE). 
+Releases up to `2024.2.8` are under AGPL-3.0-or-later.
