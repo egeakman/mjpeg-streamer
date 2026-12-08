@@ -13,7 +13,7 @@ import psutil
 import pytest
 
 from mjpeg_streamer import ManagedStream
-from mjpeg_streamer.cli import _stop_all, parse_source, stream_name, unique_names
+from mjpeg_streamer.cli import _stop_all, main, parse_source, stream_name, unique_names
 from mjpeg_streamer.managed import safe_source
 from tests.helpers import free_port, wait_for_port
 
@@ -69,6 +69,17 @@ def test_long_names_stay_valid_and_distinct():
 def test_long_name_suffix_ignores_credentials():
     url = "rtsp://{}@camera/" + "x" * 100
     assert stream_name("cam", url.format("admin:one")) == stream_name("cam", url.format("admin:two"))
+
+
+@pytest.mark.parametrize(("args", "env"), [(["--auth", ""], None), ([], "")], ids=["flag", "environment"])
+def test_an_empty_auth_setting_is_an_error(monkeypatch, capsys, args, env):
+    monkeypatch.delenv("MJPEG_STREAMER_AUTH", raising=False)
+    if env is not None:
+        monkeypatch.setenv("MJPEG_STREAMER_AUTH", env)
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--host", "127.0.0.1", "--port", "0", "-s", "missing.avi", *args])
+    assert exit_info.value.code == 2
+    assert "MJPEG_STREAMER_AUTH" in capsys.readouterr().err
 
 
 def run_cli(cwd, *args, env=None):

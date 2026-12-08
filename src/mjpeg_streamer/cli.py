@@ -127,10 +127,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     names = unique_names(args.prefix, sources)
 
     auth = None
-    if args.auth:
+    if args.auth is not None:
         user, sep, password = args.auth.partition(":")
         if not sep:
-            parser.error("--auth must look like USER:PASSWORD")
+            parser.error("--auth and MJPEG_STREAMER_AUTH must look like USER:PASSWORD")
         auth = (user, password)
     ssl_context = None
     if args.tls_cert or args.tls_key:
