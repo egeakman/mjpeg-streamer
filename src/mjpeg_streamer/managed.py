@@ -23,6 +23,7 @@ MODES = ("always", "fast-on-demand", "full-on-demand")
 _RETRY_MIN, _RETRY_MAX = 0.5, 10.0
 _USERINFO = re.compile(r"://[^/\s]*@")  # up to the last "@", so a password containing "@" is removed whole
 _SECRET_PROPERTY = re.compile(r"(?i)\b(user-?pw|user-?id|passw(?:or)?d|pwd|token|key)=\S+")
+_URL_QUERY = re.compile(r"(://[^\s\"'?#]*)[?#][^\s\"']*")
 
 
 def _is_local_file(source: int | str) -> bool:
@@ -39,7 +40,7 @@ def safe_source(source: int | str) -> str:
         return str(source)
     parts = urlsplit(source)
     if not parts.netloc:  # a GStreamer pipeline or similar with a URL inside
-        return _SECRET_PROPERTY.sub(r"\1=***", _USERINFO.sub("://", source))
+        return _SECRET_PROPERTY.sub(r"\1=***", _URL_QUERY.sub(r"\1", _USERINFO.sub("://", source)))
     try:
         port = f":{parts.port}" if parts.port else ""
     except ValueError:

@@ -38,6 +38,11 @@ def test_safe_source_hides_credentials_inside_pipelines():
     assert safe_source(pipeline) == "rtspsrc location=rtsp://10.0.0.5/live ! decodebin ! appsink"
     assert safe_source("rtsp://admin:hunter2@10.0.0.5:554/live?x=1") == "rtsp://10.0.0.5:554/live"
     assert safe_source(3) == "3"
+    souphttp = 'souphttpsrc location="http://cam/video?auth=hunter2#t" ! jpegdec ! appsink'
+    assert safe_source(souphttp) == 'souphttpsrc location="http://cam/video" ! jpegdec ! appsink'
+    assert safe_source("rtspsrc location=rtsp://cam/live?token=hunter2 ! appsink") == (
+        "rtspsrc location=rtsp://cam/live ! appsink"
+    )
     assert safe_source("rtspsrc location=rtsp://cam/x user-id=admin user-pw=hunter2 ! appsink") == (
         "rtspsrc location=rtsp://cam/x user-id=*** user-pw=*** ! appsink"
     )
