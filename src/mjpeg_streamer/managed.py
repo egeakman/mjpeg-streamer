@@ -10,6 +10,7 @@ from typing import TypeVar
 
 from ._cv2 import cv2
 from ._security import safe_source
+from ._validation import check_grace, check_mode, check_source, check_warmup_frames
 from .stream import Stream
 
 __all__ = ["ManagedStream"]
@@ -72,24 +73,14 @@ class ManagedStream(Stream):
         warmup_frames: int = 2,
     ) -> None:
         super().__init__(name, size=size, quality=quality, fps=fps)
-        if isinstance(source, bool) or not isinstance(source, (int, str)):
-            raise TypeError(f"source must be a camera index or a path/URL string, got {source!r}")
-        if (isinstance(source, int) and source < 0) or (isinstance(source, str) and not source):
-            raise ValueError(f"source must be a camera index >= 0 or a non-empty string, got {source!r}")
-        if mode not in MODES:
-            raise ValueError(f"mode must be one of {', '.join(MODES)}, got {mode!r}")
-        if not isinstance(grace, (int, float)) or isinstance(grace, bool) or not 0 <= grace <= threading.TIMEOUT_MAX:
-            raise ValueError(f"grace must be between 0 and {threading.TIMEOUT_MAX:.0f} seconds, got {grace!r}")
-        if not isinstance(warmup_frames, int) or isinstance(warmup_frames, bool) or warmup_frames < 0:
-            raise ValueError(f"warmup_frames must be an int >= 0, got {warmup_frames!r}")
-        self._source = source
-        self._shown = safe_source(source)
-        self._is_file = _is_local_file(source)
-        self._is_camera = isinstance(source, int) or source.startswith("/dev/")
-        self._mode = mode
+        self._source = check_source(source)
+        self._mode = check_mode(mode, MODES)
+        self._grace = check_grace(grace)
+        self._warmup = check_warmup_frames(warmup_frames)
+        self._shown = safe_source(self._source)
+        self._is_file = _is_local_file(self._source)
+        self._is_camera = isinstance(self._source, int) or self._source.startswith("/dev/")
         self._loop = bool(loop)
-        self._grace = float(grace)
-        self._warmup = warmup_frames
         self._cond = threading.Condition()
         self._demand = 0  # viewers (cond)
         self._stopping = False  # (cond)

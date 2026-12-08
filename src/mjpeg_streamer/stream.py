@@ -9,19 +9,18 @@ import functools
 import logging
 import os
 import queue
-import re
 import threading
 import time
 import warnings
 from collections import deque
 from collections.abc import Callable
-from numbers import Real
-from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeAlias, TypeVar
 
 import numpy as np
 import numpy.typing as npt
 
 from ._cv2 import cv2
+from ._validation import check_fps, check_frame, check_name, check_quality, check_size
 
 if TYPE_CHECKING:
     from cv2.typing import MatLike
@@ -37,7 +36,6 @@ BOUNDARY = "image-boundary"
 _PART_HEADER = b"--" + BOUNDARY.encode() + b"\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n"
 _PART_TRAILER = b"\r\n\r\n"  # an extra CRLF after each part, as existing clients have always received
 _PLACEHOLDER_SIZE = (320, 240)  # width, height
-_MAX_SIDE = 16384
 
 
 class _EncoderPool:
@@ -105,61 +103,6 @@ def _deprecated(old: str, new: str) -> None:
         DeprecationWarning,
         stacklevel=3,
     )
-
-
-_NAME = re.compile(r"[a-z0-9_-]{1,64}")
-
-
-def _check_name(name: object) -> str:
-    """Return the stream name as a URL path segment, lower-cased with spaces as underscores."""
-    if not isinstance(name, str):
-        raise TypeError(f"name must be a string, got {type(name).__name__}")
-    normalized = name.lower().casefold().replace(" ", "_")
-    if not _NAME.fullmatch(normalized):
-        raise ValueError(
-            f"stream name {name!r} becomes {normalized!r}; it must be 1-64 characters of a-z, 0-9, '_' or '-'"
-        )
-    return normalized
-
-
-def _check_size(size: object) -> tuple[int, int] | None:
-    if size is None:
-        return None
-    if (
-        not isinstance(size, (tuple, list))
-        or len(size) != 2
-        or not all(isinstance(v, int) and not isinstance(v, bool) for v in size)
-    ):
-        raise TypeError(f"size must be None or a (width, height) pair of ints, got {size!r}")
-    width, height = size
-    if not (0 < width <= _MAX_SIDE and 0 < height <= _MAX_SIDE):
-        raise ValueError(f"size must be between 1 and {_MAX_SIDE} on each side, got {size!r}")
-    return int(width), int(height)
-
-
-def _check_quality(quality: object) -> int:
-    if not isinstance(quality, Real) or isinstance(quality, bool):
-        raise TypeError(f"quality must be a number, got {quality!r}")
-    return max(1, min(round(float(quality)), 100))
-
-
-def _check_fps(fps: object) -> float:
-    if not isinstance(fps, Real) or isinstance(fps, bool):
-        raise TypeError(f"fps must be a number, got {fps!r}")
-    value = float(fps)
-    if not 0 < value <= 1000:
-        raise ValueError(f"fps must be greater than 0 and at most 1000, got {fps!r}")
-    return value
-
-
-def _check_frame(frame: object) -> _Image:
-    if not isinstance(frame, np.ndarray):
-        raise TypeError(f"frame must be a numpy array, got {type(frame).__name__}")
-    if frame.size == 0 or frame.ndim not in (2, 3) or (frame.ndim == 3 and frame.shape[2] not in (1, 3, 4)):
-        raise ValueError(f"frame must be a non-empty HxW, HxWx1, HxWx3 or HxWx4 image, got shape {frame.shape}")
-    if frame.dtype != np.uint8:
-        raise ValueError(f"frame must have dtype uint8, got {frame.dtype}")
-    return cast("_Image", frame)
 
 
 def _jpeg_part(frame: MatLike, quality: int) -> bytes | None:
@@ -315,12 +258,12 @@ class Stream:
     """
 
     def __init__(self, name: str, size: tuple[int, int] | None = None, quality: int = 50, fps: float = 30) -> None:
-        self.name: str = _check_name(name)
+        self.name: str = check_name(name)
         self._given_name = name
         self._lock = threading.Lock()
-        self._size = _check_size(size)
-        self._quality = _check_quality(quality)
-        self._fps = _check_fps(fps)
+        self._size = check_size(size)
+        self._quality = check_quality(quality)
+        self._fps = check_fps(fps)
         self._params = 0  # bumped whenever size or quality changes, so cached JPEGs are re-encoded
         self._frame: _Image | None = None
         self._frame_seq = 0  # 0 until the first frame arrives, while the placeholder is served
@@ -339,7 +282,7 @@ class Stream:
 
     @size.setter
     def size(self, value: tuple[int, int] | None) -> None:
-        size = _check_size(value)
+        size = check_size(value)
         with self._lock:
             self._size = size
             self._params += 1
@@ -351,7 +294,7 @@ class Stream:
 
     @quality.setter
     def quality(self, value: int) -> None:
-        quality = _check_quality(value)
+        quality = check_quality(value)
         with self._lock:
             self._quality = quality
             self._params += 1
@@ -363,7 +306,7 @@ class Stream:
 
     @fps.setter
     def fps(self, value: float) -> None:
-        self._fps = _check_fps(value)
+        self._fps = check_fps(value)
 
     def set_frame(self, frame: npt.NDArray[Any]) -> None:
         """Make `frame` the latest frame. Safe to call from any thread.
@@ -377,7 +320,7 @@ class Stream:
             TypeError: `frame` is not a numpy array.
             ValueError: `frame` is empty, has another shape, or is not `uint8`.
         """
-        frame = _check_frame(frame)
+        frame = check_frame(frame)
         with self._lock:
             self._frame = frame
             self._frame_seq += 1
