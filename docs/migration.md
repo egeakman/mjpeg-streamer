@@ -45,6 +45,7 @@ Code that imports `cv2` itself needs OpenCV listed as its own dependency too.
 | `netifaces` | Required | Gone. `0.0.0.0` binds every interface, and index links are relative. |
 | Limits | None | 256 viewers, 64 per stream, a 10 s write timeout, and a Host check on localhost. See [Security](security.md). |
 | Messages | Printed | Logged to the `mjpeg_streamer` logger |
+| License | AGPL-3.0-or-later | Apache-2.0 |
 
 ## Command line
 

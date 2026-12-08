@@ -7,6 +7,8 @@ Versions are release dates, `YYYY.M.D`.
 The first release since `2024.2.8`, with a new streaming core, server and command line. Code written for `2024.2.8`
 keeps working. See [Upgrading from 2024.2.8](https://github.com/egeakman/mjpeg-streamer/blob/main/docs/migration.md).
 
+The license changes from AGPL-3.0-or-later to Apache-2.0. Releases up to `2024.2.8` stay under AGPL-3.0-or-later.
+
 ### Breaking
 
 | Area | `2024.2.8` | Now |

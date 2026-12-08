@@ -53,4 +53,4 @@ server.start()
 
 ## License
 
-[AGPL-3.0-or-later](https://github.com/egeakman/mjpeg-streamer/blob/main/LICENSE)
+[Apache-2.0](https://github.com/egeakman/mjpeg-streamer/blob/main/LICENSE). Releases up to `2024.2.8` are under AGPL-3.0-or-later.
