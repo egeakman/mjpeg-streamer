@@ -70,7 +70,7 @@ Both on-demand modes use no CPU while nobody watches.
 | Change size, quality or fps while running | `stream.size = (1280, 720)`, `stream.quality = 80`, `stream.fps = 15` |
 | Bandwidth | `stream.get_bandwidth()`, in bytes per second over the last second, all viewers |
 | Latest frame or JPEG | `stream.latest_frame()`, `stream.latest_jpeg()` |
-| Random free port | `Server("localhost", 0)`, then `server.port` after `start()` |
+| Random free port | `Server("127.0.0.1", 0)`, then `server.port` after `start()`. Use an IP address, because `localhost` gets a different port on each of its addresses. |
 
 The [examples](https://github.com/egeakman/mjpeg-streamer/tree/main/examples) directory has a runnable script for
 each of these. Every example runs in CI against a simulated camera.

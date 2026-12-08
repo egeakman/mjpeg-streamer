@@ -100,7 +100,9 @@ class Server:
     Args:
         host: Address, or list of addresses, to listen on. `"0.0.0.0"`, `"::"` and `""` listen on every
             interface.
-        port: TCP port. 0 picks a free one. Read it from `port` after `start()`.
+        port: TCP port. 0 picks a free one. Read it from `port` after `start()`. With 0, listen on IP addresses.
+            A host name such as `localhost` gets a different free port for each address it resolves to, and `port`
+            reports only one of them.
         max_viewers: Most viewers across all streams. More get HTTP 503.
         max_viewers_per_stream: Most viewers of one stream. More get HTTP 503.
         write_timeout: Seconds a viewer may take to accept a frame before it is disconnected, or None for no
