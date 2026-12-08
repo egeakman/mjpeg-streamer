@@ -1,4 +1,4 @@
-"""One server, several streams: the camera at two settings, and a picture drawn in code."""
+"""One server with several streams: the camera at two settings and a picture drawn in code."""
 
 import time
 
@@ -8,7 +8,7 @@ import numpy as np
 from mjpeg_streamer import Server, Stream
 
 cap = cv2.VideoCapture(0)
-cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)  # capture at the size you stream: much cheaper than full HD
+cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)  # capture at the size you stream
 cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 
 full = Stream("camera", size=(640, 480), quality=50, fps=30)
@@ -27,11 +27,11 @@ try:
         if not ok:
             print("No frame from the camera; stopping")
             break
-        # The same frame feeds two streams with different settings; each is encoded once per frame.
+        # one frame, two streams with different settings
         full.set_frame(frame)
         small.set_frame(frame)
 
-        # Any numpy image can be a source, not just a camera.
+        # any numpy image can be a source
         picture = np.zeros((120, 320, 3), np.uint8)
         cv2.putText(picture, time.strftime("%H:%M:%S"), (40, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (255, 255, 255), 2)
         clock.set_frame(picture)

@@ -1,4 +1,4 @@
-"""Phase 4: the rebuilt CLI. The 2024.2.8-compatible behaviour is pinned in tests/contract/test_cli.py."""
+"""The command line. Behavior shared with 2024.2.8 is pinned in tests/contract/test_cli.py."""
 
 import http.client
 import os
@@ -111,7 +111,7 @@ def test_credentials_never_reach_the_index_or_console(tmp_path):
     assert "source_rtsp_127_0_0_1_9_live" in page
     ours = [line for line in err.splitlines() if "mjpeg_streamer" in line]
     assert ours, "the failed connection is logged"
-    # OpenCV's own backends may echo the URL to stderr (e.g. AVFoundation on macOS); that is outside our control.
+    # OpenCV backends such as AVFoundation may echo the URL to stderr, which this test cannot control.
     assert "hunter2" not in page + out + "\n".join(ours)
 
 

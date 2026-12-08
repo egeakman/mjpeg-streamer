@@ -1,4 +1,4 @@
-"""Behavior Contract: what each frame looks like on the wire (RULE-005, RULE-006, RULE-007)."""
+"""Contract tests for what each frame looks like on the wire."""
 
 import time
 
@@ -25,7 +25,7 @@ def wait_for_channel(v, channel: int, attempts: int = 30) -> bool:
 def test_rule_005_latest_frame_wins(serve, viewer):
     stream = Stream("cam", fps=30)
     stream.set_frame(solid(64, 48, RED))
-    stream.set_frame(solid(64, 48, BLUE))  # replaces RED before any viewer tick
+    stream.set_frame(solid(64, 48, BLUE))  # replaces RED before any viewer reads it
     v = viewer(serve(stream), "/cam")
 
     for _ in range(3):

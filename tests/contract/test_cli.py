@@ -1,7 +1,7 @@
-"""Behavior Contract: CLI sources and stream names (RULE-031, RULE-032).
+"""Contract tests for CLI sources and stream names.
 
-The CLI runs in a subprocess. A small wrapper records what cv2.VideoCapture is asked to open, and never opens a
-real camera: a device index is swapped for a missing file, so the tests are safe on a machine with webcams.
+The CLI runs in a subprocess. A small wrapper records what cv2.VideoCapture is asked to open. It swaps a device
+index for a missing file, so no real camera opens on a machine with webcams.
 """
 
 import http.client

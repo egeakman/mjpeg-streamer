@@ -1,17 +1,4 @@
-"""A stream that owns its video source: one capture thread, reconnects, file pacing and on-demand modes.
-
-Modes
------
-- "always": the source is open and read all the time (lowest latency for the first viewer).
-- "fast-on-demand": the source stays open but is only read while someone watches; frames buffered while idle
-  are dropped on resume.
-- "full-on-demand": the source is opened in the background when the first viewer arrives and closed again after
-  `grace` seconds without viewers (saves power and frees the camera; the first frame takes a moment).
-
-The capture thread sleeps on a condition variable while idle and is woken by viewers arriving or leaving, so an
-idle stream costs nothing. Live sources (cameras, network URLs) reconnect with back-off; files play at their own
-frame rate and can loop.
-"""
+"""Streams that read their own camera, video file or network stream."""
 
 from __future__ import annotations
 
@@ -39,12 +26,15 @@ _SECRET_PROPERTY = re.compile(r"(?i)\b(user-?pw|user-?id|passw(?:or)?d|pwd|token
 
 
 def safe_source(source: int | str) -> str:
-    """The source as it is safe to show: URLs lose their user, password, query and fragment, and a path holding
-    parameters (some cameras put `user=...&password=...` there)."""
+    """Return `source` without credentials, for stream names and logs.
+
+    URLs lose their user, password, query and fragment, and any path that holds parameters, because some
+    cameras put `user=...&password=...` there.
+    """
     if not (isinstance(source, str) and "://" in source):
         return str(source)
     parts = urlsplit(source)
-    if not parts.netloc:  # not a plain URL, e.g. a GStreamer pipeline with a URL inside: drop any user:password@
+    if not parts.netloc:  # a GStreamer pipeline or similar with a URL inside
         return _SECRET_PROPERTY.sub(r"\1=***", _USERINFO.sub("://", source))
     try:
         port = f":{parts.port}" if parts.port else ""
@@ -55,17 +45,33 @@ def safe_source(source: int | str) -> str:
 
 
 class ManagedStream(Stream):
-    """A `Stream` that reads its own frames from an OpenCV source (camera index, file path or URL).
+    """A `Stream` that reads its own frames from a camera, video file or network stream.
+
+    A background thread reads the source with OpenCV. Cameras and network streams reconnect with back-off
+    after errors. Video files play at their own frame rate.
+
+    | `mode` | Source | Read |
+    |---|---|---|
+    | `"always"` | open | all the time |
+    | `"fast-on-demand"` | open | only while someone watches |
+    | `"full-on-demand"` | opened for the first viewer, closed `grace` s after the last | only while someone watches |
+
+    Call `start()` to begin capturing and `stop()` to release the source, or use it as a context manager.
 
     Args:
-        name, size, quality, fps: as for `Stream`.
-        source: Camera index (int), video file path, or a URL OpenCV can open (RTSP, HTTP...).
-        mode: "always", "fast-on-demand" or "full-on-demand" (see the module docs).
+        name: As for `Stream`.
+        source: Camera index, video file path, device path, or any URL or pipeline OpenCV can open.
+        size: As for `Stream`. Cameras are also asked to capture at this size.
+        quality: As for `Stream`.
+        fps: As for `Stream`.
+        mode: `"always"`, `"fast-on-demand"` or `"full-on-demand"`.
         loop: Restart a video file from the beginning when it ends.
-        grace: Seconds without viewers before "full-on-demand" closes the source.
-        warmup_frames: Frames dropped after opening or resuming a live source (stale or still adjusting).
+        grace: Seconds without viewers before `"full-on-demand"` closes the source.
+        warmup_frames: Frames dropped after a live source opens or resumes.
 
-    Call `start()` to begin capturing (or use it as a context manager) and `stop()` to release the source.
+    Raises:
+        TypeError: An argument has the wrong type.
+        ValueError: An argument is out of range.
     """
 
     def __init__(
@@ -95,7 +101,6 @@ class ManagedStream(Stream):
         self._source = source
         self._shown = safe_source(source)
         self._is_file = isinstance(source, str) and "://" not in source and os.path.isfile(source)
-        # A camera index or a device path such as /dev/video0 (not a file, URL or pipeline)
         self._is_camera = isinstance(source, int) or source.startswith("/dev/")
         self._mode = mode
         self._loop = bool(loop)
@@ -116,13 +121,11 @@ class ManagedStream(Stream):
 
     @property
     def is_file(self) -> bool:
-        """True for an existing video file (paced to its own frame rate), False for cameras, devices and URLs."""
+        """Whether the source is an existing video file, which plays at its own frame rate."""
         return self._is_file
 
-    # Lifecycle ------------------------------------------------------------------------------------------------
-
     def start(self) -> None:
-        """Start the capture thread (does nothing if it is running)."""
+        """Start the capture thread. Does nothing if it is running."""
         with self._cond:
             if self._capture is not None and self._capture.is_alive():
                 return
@@ -131,7 +134,11 @@ class ManagedStream(Stream):
             self._capture.start()
 
     def stop(self, timeout: float = 5.0) -> None:
-        """Stop capturing and release the source. Waits up to `timeout` for a blocked read to return."""
+        """Stop capturing and release the source.
+
+        Args:
+            timeout: Seconds to wait for a blocked read to return.
+        """
         with self._cond:
             self._stopping = True
             self._cond.notify_all()
@@ -141,7 +148,7 @@ class ManagedStream(Stream):
             if thread.is_alive():
                 log.warning("Stream %r: the source did not release within %s s", self.name, timeout)
 
-    def __enter__(self: _M) -> _M:  # noqa: PYI019 - typing.Self needs 3.11, the floor is 3.10
+    def __enter__(self: _M) -> _M:  # noqa: PYI019 - typing.Self needs Python 3.11
         self.start()
         return self
 
@@ -153,13 +160,11 @@ class ManagedStream(Stream):
             self._demand = viewers
             self._cond.notify_all()
 
-    # Capture thread -------------------------------------------------------------------------------------------
-
     def _wanted(self) -> bool:
         return self._mode == "always" or self._demand > 0
 
     def _wait(self, seconds: float) -> bool:
-        """Sleep up to `seconds`; True if a stop was requested."""
+        """Sleep up to `seconds` and return whether a stop was requested."""
         with self._cond:
             return self._cond.wait_for(lambda: self._stopping, timeout=seconds)
 
@@ -192,8 +197,8 @@ class ManagedStream(Stream):
             return None
         size = self.size
         if size is not None and self._is_camera:
-            # Cameras often open at their largest mode (1920x1080 on a Mac); capturing at the stream's size instead
-            # cuts the capture cost by more than half. The camera may pick its nearest mode; frames are resized anyway.
+            # Cameras often open at their largest mode. Capturing at the stream's size is much cheaper; the camera picks
+            # its nearest mode and frames are resized anyway.
             capture.set(cv2.CAP_PROP_FRAME_WIDTH, size[0])
             capture.set(cv2.CAP_PROP_FRAME_HEIGHT, size[1])
         return capture
@@ -245,7 +250,7 @@ class ManagedStream(Stream):
                         with self._cond:
                             self._cond.wait_for(lambda: self._stopping)
                         return
-                    # Opens but cannot be read (e.g. a camera busy in another app): back off like a failed open.
+                    # Opened but unreadable, like a camera busy in another app. Back off as after a failed open.
                     log.log(
                         logging.WARNING if delay == _RETRY_MIN else logging.DEBUG,
                         "Stream %r: lost %r; reconnecting in %.1f s",
@@ -265,7 +270,7 @@ class ManagedStream(Stream):
                 if self.is_file:  # play at the file's own frame rate, not as fast as it decodes
                     next_frame_at += frame_interval
                     lag = next_frame_at - time.monotonic()
-                    if lag < -1.0:  # fell far behind (slow machine): resume from now
+                    if lag < -1.0:  # fell far behind, so resume from now
                         next_frame_at = time.monotonic()
                     elif lag > 0 and self._wait(lag):
                         return

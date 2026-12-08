@@ -1,11 +1,11 @@
-"""Several servers can share streams, each on its own port (for example one for your LAN, one for localhost)."""
+"""Several servers can share streams, each on its own port, for example one for the LAN and one for localhost."""
 
 import cv2
 
 from mjpeg_streamer import Server, Stream
 
 cap = cv2.VideoCapture(0)
-cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)  # capture at the size you stream: much cheaper than full HD
+cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)  # capture at the size you stream
 cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 
 stream = Stream("camera", size=(640, 480), quality=50, fps=30)

@@ -1,9 +1,9 @@
-"""Compare JPEG encoders on camera-like frames: time per frame and output size.
+"""Compare the time per frame and the output size of JPEG encoders on camera-like frames.
 
     uv run --with simplejpeg --with PyTurboJPEG python benchmarks/encoders.py
 
-Each case resizes (when the output size differs) and encodes at quality 50, like a stream does. Encoders that are
-not installed, or whose native library is missing, are reported as unavailable.
+Each case resizes the frame when the output size differs, then encodes it at quality 50, as a stream does.
+Encoders that are not installed, or whose native library is missing, are reported as unavailable.
 """
 
 from __future__ import annotations

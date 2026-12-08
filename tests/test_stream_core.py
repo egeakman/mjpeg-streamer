@@ -1,4 +1,4 @@
-"""Phase 2 behavior of the streaming core. These are not contract tests: 2024.2.8 does not do these things."""
+"""The streaming core, where 2024.2.8 behaves differently."""
 
 import asyncio
 import logging
@@ -78,7 +78,7 @@ def test_encodes_are_capped_at_fps(serve, viewer, encode_counter):
             v.next_part()
     finally:
         stop.set()
-    assert encode_counter.of("capped") <= 13  # about 10 per second, never the producer's ~500
+    assert encode_counter.of("capped") <= 13  # about 10 per second, never the producer's roughly 500
 
 
 def test_one_stream_on_two_servers_is_encoded_once(viewer, encode_counter):
@@ -121,8 +121,11 @@ def count_parts(v, seconds: float) -> int:
 
 
 def assert_rate(parts: int, expected: float, label: str = "") -> None:
-    """A busy CI runner only ever slows delivery down. So the upper bound is tight (a leaking cap, or repeats),
-    and the lower bound only catches a stalled stream: a GitHub macOS runner has delivered 60% of the rate."""
+    """A busy CI runner only ever slows delivery down.
+
+    The upper bound is tight, so it catches a leaking cap or repeated frames. The lower bound only catches a
+    stalled stream, because a GitHub macOS runner has delivered 60% of the rate.
+    """
     assert 0.5 * expected <= parts <= 1.05 * expected + 1, f"{label}{parts} parts, expected about {expected:.0f}"
 
 
@@ -149,7 +152,6 @@ def test_faster_producer_is_capped_at_fps(serve, viewer):
 
 
 def test_tight_producer_keeps_the_target_fps(serve, viewer):
-    """A producer much faster than fps (a video file read in a loop) must not drift the tick schedule."""
     stream = Stream("cam", fps=30)
     stop = threading.Event()
 
@@ -182,8 +184,8 @@ def _paced_producer(stream: Stream, gaps: list[float], stop: threading.Event) ->
 @pytest.mark.parametrize(
     ("label", "gaps", "per_second"),
     [
-        ("30 fps camera", [1 / 30], 25),  # faster than fps 25: capped
-        ("irregular 12/55 ms", [0.012, 0.055], 25),  # about 30 per second: capped
+        ("30 fps camera", [1 / 30], 25),  # faster than fps 25, so capped
+        ("irregular 12/55 ms", [0.012, 0.055], 25),  # about 30 per second, so capped
         ("slow 20 fps camera", [1 / 20], 20),  # every frame once, none repeated
     ],
 )
@@ -199,8 +201,7 @@ def test_delivery_follows_the_producer_up_to_fps(serve, viewer, label, gaps, per
 
 
 def test_slow_camera_frames_go_out_on_arrival(serve, viewer):
-    """A camera slower than fps (24 frames a second for a 30 fps stream) must not stutter: each frame goes out when
-    it arrives instead of waiting for the next 30 fps tick, which would hold some frames for two ticks."""
+    """A fixed send clock would hold some frames of a camera slower than fps for two ticks."""
     stream = Stream("cam", fps=30)
     stop = threading.Event()
     produced_at = 0.0
@@ -227,7 +228,7 @@ def test_slow_camera_frames_go_out_on_arrival(serve, viewer):
                 last = body
     finally:
         stop.set()
-    # Waiting for a 30 fps tick delays a frame by up to 33 ms (17 ms typically); sent on arrival it takes a few ms.
+    # A fixed 30 fps clock delays a frame by up to 33 ms, 17 ms on average; sending on arrival takes a few ms.
     # The median ignores the odd stall of a busy machine.
     median = statistics.median(delays)
     assert median < 0.010, f"new frames reach the viewer {median * 1000:.0f} ms after they are set (median)"
@@ -445,7 +446,7 @@ def test_latest_frame_and_jpeg():
     assert stream.latest_jpeg() == expected.tobytes()
 
 
-# Concurrency regressions (found by the Phase 2 review; black-box, so they hold for any design) -------------------
+# Concurrency regressions -------------------
 
 
 def _start_server(*streams: Stream) -> int:
@@ -528,9 +529,10 @@ def test_streaming_survives_main_thread_exit(tmp_path):
 
 
 def test_no_delivery_task_outlives_its_viewers():
-    """The last viewer leaving must end the delivery task, whatever step it is at. Before Python 3.12,
-    asyncio.wait_for could swallow that cancellation right after a wake-up, leaving a task that encoded a frame
-    every second for nobody; this hits that window (a wake, then the leave 0, 1 or 2 loop steps later)."""
+    """Before Python 3.12, asyncio.wait_for could swallow the cancellation that ends the delivery task right after a
+    wake-up, leaving a task that encodes a frame every second for nobody. The leave comes 0, 1 or 2 loop steps after
+    a wake to hit that window.
+    """
     stream = Stream("cam")
     stream.set_frame(solid(64, 48, (0, 255, 0)))
 

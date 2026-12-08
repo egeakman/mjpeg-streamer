@@ -1,4 +1,4 @@
-"""Behavior Contract: the MJPEG wire format clients parse (RULE-009, RULE-011).
+"""Contract tests for the MJPEG wire format that clients parse.
 
 OctoPrint, Home Assistant, VLC and browsers read these bytes, so they must not drift.
 """

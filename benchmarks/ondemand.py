@@ -1,13 +1,14 @@
-"""Benchmark ManagedStream modes: idle cost, time to first frame, and delivery with viewers.
+"""Benchmark each ManagedStream mode for idle CPU, time to first frame, and delivery with viewers.
 
     uv run python benchmarks/ondemand.py [--size 640x480] [--quality 50] [--modes always fast-on-demand full-on-demand]
 
-For each mode it starts a server (in its own process, so its CPU is measured alone) whose ManagedStream reads a
-generated, looping 30 fps video file, then measures:
-- idle CPU: server CPU with nobody watching (full-on-demand should be close to zero: the file is closed)
-- first frame: time from a viewer connecting until it has received a frame from the source (the black placeholder
-  sent while a closed source reopens does not count)
-- fps and CPU with 1 and 5 viewers
+For each mode, the script starts a server in its own process, so that its CPU is measured alone. The server's
+ManagedStream reads a generated, looping 30 fps video file. The script measures:
+
+- idle CPU, the server's CPU with nobody watching. It is close to zero in full-on-demand, which closes the file.
+- first frame, the time from a viewer connecting until it receives a frame from the source. The black
+  placeholder that is sent while a closed source reopens does not count.
+- fps and CPU with 1 and 5 viewers.
 """
 
 import argparse
@@ -132,12 +133,12 @@ def run_mode(mode: str, video: Path, size: str, quality: int) -> dict[str, Any]:
     try:
         wait_for_port(port)
         proc = psutil.Process(server.pid)
-        time.sleep(1.5)  # let start-up settle (and full-on-demand stay closed)
+        time.sleep(1.5)  # let start-up settle and full-on-demand stay closed
         result = {"mode": mode, "idle_cpu": cpu_over(proc, 3.0)}
         first: dict[str, Any] = {}
         watch(port, 3.0, first, placeholder)
         result["first_frame_ms"] = 1000 * first["first"] if first.get("first") is not None else None
-        time.sleep(1.5)  # full-on-demand: past the 1 s grace, so the next viewer starts cold again
+        time.sleep(1.5)  # past the 1 s grace, so full-on-demand starts cold again
         for viewers in (1, 5):
             outs = [{} for _ in range(viewers)]
             threads = [threading.Thread(target=watch, args=(port, 4.0, o)) for o in outs]

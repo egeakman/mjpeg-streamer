@@ -1,4 +1,4 @@
-"""Property-based tests for Stream configuration and encoding (Phase 2)."""
+"""Property-based tests for Stream configuration and encoding."""
 
 import numpy as np
 import pytest

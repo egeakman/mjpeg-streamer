@@ -1,4 +1,4 @@
-"""Phase 4: ManagedStream (capture thread, reconnects, file pacing, on-demand modes)."""
+"""ManagedStream's capture thread, reconnects, file pacing and on-demand modes."""
 
 import logging
 import threading
@@ -16,7 +16,7 @@ from tests.helpers import Viewer
 
 
 class FakeCapture:
-    """Stands in for cv2.VideoCapture: counts opens, reads, grabs and releases; no camera needed."""
+    """Stand-in for cv2.VideoCapture that counts opens, reads, grabs and releases."""
 
     def __init__(self, behaviour: dict[str, Any]) -> None:
         self.behaviour = behaviour
@@ -149,7 +149,7 @@ def test_a_source_that_cannot_reopen_keeps_its_last_frame(fake_cv2):
     behaviour["fail_after"] = 5
     with ManagedStream("cam", 0) as stream:
         assert wait_for(lambda: stream._frame is not None)
-        behaviour["open_ok"] = False  # unplugged: reopening fails
+        behaviour["open_ok"] = False  # unplugged, so reopening fails
         assert wait_for(lambda: len(opened) >= 2), "a reopen was attempted"
         assert stream._frame is not None, "viewers keep seeing the last frame"
 
@@ -170,7 +170,7 @@ def test_unopenable_source_retries_with_back_off(fake_cv2, caplog):
 
 def test_unreadable_source_backs_off(fake_cv2, caplog):
     opened, behaviour = fake_cv2
-    behaviour["fail_after"] = 0  # opens, but every read fails (e.g. a camera busy in another app)
+    behaviour["fail_after"] = 0  # opens, but every read fails, like a camera busy in another app
     with caplog.at_level(logging.DEBUG, logger="mjpeg_streamer.managed"), ManagedStream("cam", 0) as stream:
         time.sleep(1.7)  # attempts at about 0, 0.5 and 1.5 s
         stream.stop()
@@ -254,7 +254,7 @@ def test_invalid_arguments(kwargs, error):
         ManagedStream("cam", **kwargs)
 
 
-# Files (real OpenCV) ----------------------------------------------------------------------------------------
+# Files with real OpenCV ----------------------------------------------------------------------------------------
 
 
 def write_video(path, frames: int, fps: float) -> str:

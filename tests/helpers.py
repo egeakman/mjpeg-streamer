@@ -1,4 +1,4 @@
-"""Camera-free helpers shared by all tests (importable as `tests.helpers` with either release installed)."""
+"""Camera-free helpers shared by all tests. They import as `tests.helpers` with either release installed."""
 
 import http.client
 import socket
@@ -48,7 +48,7 @@ def decode(jpeg: bytes) -> npt.NDArray[np.uint8]:
 
 
 class Viewer:
-    """Reads one MJPEG stream the way a browser does (HTTP/1.1, chunked) and splits it into parts."""
+    """Read one MJPEG stream as a browser does, over chunked HTTP/1.1, and split it into parts."""
 
     def __init__(self, port: int, path: str) -> None:
         self.conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)

@@ -1,4 +1,4 @@
-"""Behavior Contract: server defaults, routing and serving (RULE-001, RULE-015, RULE-018, RULE-022, RULE-023)."""
+"""Contract tests for server defaults, routing and serving."""
 
 import http.client
 import inspect
@@ -21,10 +21,10 @@ def test_rule_001_name_becomes_the_lower_case_route(serve, viewer):
 
 
 def lan_address() -> str | None:
-    """This machine's address on its default route (no packet is sent), or None when there is none."""
+    """Return this machine's address on its default route, or None without one. No packet is sent."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         try:
-            sock.connect(("192.0.2.1", 9))  # TEST-NET-1: never routed
+            sock.connect(("192.0.2.1", 9))  # TEST-NET-1 is never routed
             address: str = sock.getsockname()[0]
         except OSError:
             return None
@@ -35,7 +35,7 @@ def test_rule_018_wildcard_host_serves_every_interface():
     stream = Stream("cam")
     stream.set_frame(solid(32, 32, (0, 0, 255)))
     port = free_port()
-    server = MjpegServer("0.0.0.0", port)  # never stopped: see tests/conftest.py
+    server = MjpegServer("0.0.0.0", port)  # never stopped, see tests/conftest.py
     server.add_stream(stream)
     server.start()
     wait_for_port(port)

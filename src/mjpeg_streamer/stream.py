@@ -1,15 +1,4 @@
-"""A stream: the latest frame, its cached JPEG part, and what was sent.
-
-Threading model
----------------
-`set_frame()` is called from any producer thread. Viewers run on one or more server event loops. Everything shared
-is guarded by one `threading.Lock` and held only for a few assignments; encoding happens outside the lock.
-
-A new frame is encoded once, by whichever viewer needs it first, on a shared worker pool (OpenCV releases the GIL
-while encoding). Every other viewer, on any server, reuses the cached bytes, so cost no longer grows with the
-number of viewers. Nothing is encoded while nobody is watching. Each server sends a new frame as soon as it arrives,
-at most fps times a second, and repeats the latest one after a quiet second.
-"""
+"""The latest frame of each stream, encoded once and shared by every viewer."""
 
 from __future__ import annotations
 
@@ -46,17 +35,17 @@ _Image: TypeAlias = npt.NDArray[np.uint8]
 
 BOUNDARY = "image-boundary"
 _PART_HEADER = b"--" + BOUNDARY.encode() + b"\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n"
-_PART_TRAILER = b"\r\n\r\n"  # the multipart CRLF, then the extra CRLF 2024.2.8 always sent (RULE-011)
-_PLACEHOLDER_SIZE = (320, 240)  # width, height when no size is configured (RULE-004)
+_PART_TRAILER = b"\r\n\r\n"  # an extra CRLF after each part, as existing clients have always received
+_PLACEHOLDER_SIZE = (320, 240)  # width, height
 _MAX_SIDE = 16384
 
 
 class _EncoderPool:
-    """A few daemon threads that encode JPEGs.
+    """Daemon threads that encode JPEGs.
 
-    Not concurrent.futures.ThreadPoolExecutor: that pool refuses new work as soon as the interpreter starts shutting
-    down, which happens while non-daemon threads (a user's capture loop) are still running and the daemon server
-    is still serving. These workers live exactly as long as the server thread does.
+    `concurrent.futures.ThreadPoolExecutor` refuses new work once the interpreter starts shutting down, which
+    happens while a user's non-daemon capture loop and the daemon server thread still run. These workers live
+    as long as the server thread.
     """
 
     def __init__(self, workers: int) -> None:
@@ -72,7 +61,7 @@ class _EncoderPool:
                 return
             try:
                 result = fn()
-            except BaseException as exc:  # delivered to whoever awaits the future
+            except BaseException as exc:
                 future.set_exception(exc)
             else:
                 future.set_result(result)
@@ -91,10 +80,10 @@ _pool_lock = threading.Lock()
 
 def _forget_pool_after_fork() -> None:
     global _pool, _pool_lock
-    _pool, _pool_lock = None, threading.Lock()  # the parent's worker threads do not exist in the child
+    _pool, _pool_lock = None, threading.Lock()  # a forked child has none of the parent's worker threads
 
 
-if hasattr(os, "register_at_fork"):  # Unix only
+if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_forget_pool_after_fork)
 
 
@@ -106,7 +95,7 @@ def _encoder_pool() -> _EncoderPool:
         return _pool
 
 
-REMOVAL_DATE = "2028-01-01"  # deprecated names go in the first release on or after this date
+REMOVAL_DATE = "2028-01-01"
 
 
 def _deprecated(old: str, new: str) -> None:
@@ -122,7 +111,7 @@ _NAME = re.compile(r"[a-z0-9_-]{1,64}")
 
 
 def _check_name(name: object) -> str:
-    """Lower-cased, spaces to underscores (as in 2024.2.8), then it must be a safe URL path segment (RULE-001)."""
+    """Return the stream name as a URL path segment, lower-cased with spaces as underscores."""
     if not isinstance(name, str):
         raise TypeError(f"name must be a string, got {type(name).__name__}")
     normalized = name.lower().casefold().replace(" ", "_")
@@ -151,7 +140,7 @@ def _check_size(size: object) -> tuple[int, int] | None:
 def _check_quality(quality: object) -> int:
     if not isinstance(quality, Real) or isinstance(quality, bool):
         raise TypeError(f"quality must be a number, got {quality!r}")
-    return max(1, min(round(float(quality)), 100))  # clamped, as in 2024.2.8 (RULE-003)
+    return max(1, min(round(float(quality)), 100))
 
 
 def _check_fps(fps: object) -> float:
@@ -174,7 +163,7 @@ def _check_frame(frame: object) -> _Image:
 
 
 def _jpeg_part(frame: MatLike, quality: int) -> bytes | None:
-    """The frame as a complete multipart part, or None if OpenCV could not encode it."""
+    """Return the frame as one multipart part, or None if OpenCV cannot encode it."""
     try:
         ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
     except cv2.error:
@@ -186,7 +175,7 @@ def _jpeg_part(frame: MatLike, quality: int) -> bytes | None:
 
 
 class _RateMeter:
-    """Bytes per second over a rolling window, safe to use from any thread."""
+    """Thread-safe bytes-per-second meter over a rolling window."""
 
     def __init__(self, window: float = 1.0) -> None:
         self._window = window
@@ -216,14 +205,12 @@ _REPEAT_AFTER = 1.0  # seconds without a new frame before the latest one is sent
 
 
 class _Fanout:
-    """Delivery for one stream on one event loop.
+    """Frame delivery for one stream on one event loop.
 
-    A single task sends each new frame as soon as it arrives, never more than `fps` times a second, by resolving one
-    shared future that every viewer on the loop is waiting on. Viewers keep no timers of their own; one that is still
-    writing when a frame goes out simply picks up the next one. `set_frame` wakes the task of every loop, and they all
-    ask for the same frame at about the same moment, so it is encoded once. Without new frames the latest one is sent
-    again every `_REPEAT_AFTER` seconds, so still images keep flowing and idle connections stay open. Lives on its
-    loop's thread, except for the viewer count (stream lock).
+    One task resolves a future that every viewer on the loop awaits. It sends each new frame as soon as it
+    arrives, at most `fps` times a second, and resends the latest frame every `_REPEAT_AFTER` seconds without
+    new ones, which keeps still images visible and idle connections open. Runs on its loop's thread; only
+    `viewers` is shared, under the stream lock.
     """
 
     def __init__(self, stream: Stream, loop: asyncio.AbstractEventLoop) -> None:
@@ -232,20 +219,23 @@ class _Fanout:
         self.viewers = 0
         self.sent = 0  # bytes written by this loop's viewers since the last flush
         self.encode_error_logged = False
-        self.waiter: asyncio.Future[bytes | None] = loop.create_future()  # None: delivery stopped
+        self.waiter: asyncio.Future[bytes | None] = loop.create_future()  # resolved with None when delivery stops
         self.task: asyncio.Task[None] | None = None
         self.new_frame = asyncio.Event()
 
     def start(self) -> None:
-        """Start delivering. Never call this holding the stream lock: an eager task factory runs it right away."""
+        """Start the delivery task.
+
+        Call it without holding the stream lock, because an eager task factory runs the task immediately.
+        """
         self.task = self.loop.create_task(self._run(), name=f"mjpeg-fanout:{self.stream.name}")
 
     async def _run(self) -> None:
         sent_at = float("-inf")  # when the last frame was due to go out
         try:
             while True:
-                # A new frame, or else the latest one again after a quiet spell. A timer rather than wait_for:
-                # before Python 3.12, wait_for could swallow the cancellation that ends this task.
+                # A timer instead of asyncio.wait_for, which before Python 3.12 could swallow the cancellation that ends
+                # this task.
                 repeat = self.loop.call_later(_REPEAT_AFTER, self.new_frame.set)
                 try:
                     await self.new_frame.wait()
@@ -266,11 +256,14 @@ class _Fanout:
         except Exception:
             log.exception("Stream %r: frame delivery stopped", self.stream.name)
         finally:
-            # However the task ends (cancelled when the last viewer leaves, or failed), nobody may be left waiting.
+            # Release every waiting viewer, however the task ends.
             self._stop()
 
     async def _wait_for_turn(self, sent_at: float) -> float:
-        """Wait until 1/fps after the last send, rechecking fps so a change applies at once; returns the send time."""
+        """Wait until 1/fps after the last send and return the new send time.
+
+        `fps` is rechecked while waiting, so a change applies at once.
+        """
         waited = False
         while (remaining := sent_at + 1 / self.stream.fps - self.loop.time()) > 0:
             waited = True
@@ -282,14 +275,14 @@ class _Fanout:
         self.new_frame.set()
 
     def _stop(self) -> None:
-        # Resolved with None rather than failed: on Python 3.14.0-3.14.8 and 3.15.0, asyncio logs an error for an
-        # exception in a shielded future whose waiter was cancelled, which is every viewer that just disconnected
-        # (CPython gh-156321).
+        # Resolved with None instead of an exception. Python 3.14.0-3.14.8 and 3.15.0 log an error for an exception
+        # in a shielded future whose waiter was cancelled, which happens whenever a viewer disconnects. See CPython
+        # gh-156321.
         if not self.waiter.done():
             self.waiter.set_result(None)
 
     async def next_part(self) -> bytes:
-        # shield: a viewer that disconnects must not cancel the future the other viewers share
+        # Shielded so that a disconnecting viewer cannot cancel the future the other viewers share.
         part = await asyncio.shield(self.waiter)
         if part is None:
             raise ConnectionResetError(f"delivery of stream {self.stream.name!r} stopped")
@@ -302,16 +295,23 @@ class _Fanout:
 
 
 class Stream:
-    """One MJPEG stream: give it frames with `set_frame()` and add it to one or more servers.
+    """An MJPEG stream that serves its latest frame to every viewer.
+
+    Give it frames with `set_frame()` from any thread and add it to one or more `Server`s. Each new frame is
+    resized and JPEG-encoded once, however many viewers watch, and sent as soon as it arrives, at most `fps`
+    times a second. Without new frames the latest one is sent again every second.
 
     Args:
-        name: Stream name. Lower-cased with spaces replaced by underscores; the result is its URL path and must be
-            1-64 characters of a-z, 0-9, '_' or '-'.
-        size: Output (width, height), or None to keep each frame's own size. Frames are not letterboxed.
-        quality: JPEG quality, clamped to 1-100.
-        fps: Most frames per second sent to each viewer. Each new frame goes out as soon as it arrives (sooner
-            frames wait their turn, and only the latest is sent); without new frames the latest one is sent again
-            every second.
+        name: Stream name and URL path. It is lower-cased with spaces as underscores, and must then be 1 to 64
+            characters of `a-z`, `0-9`, `_` or `-`.
+        size: Output `(width, height)`, or None to keep each frame's size. Frames are stretched, not
+            letterboxed.
+        quality: JPEG quality from 1 to 100. Other values are clamped.
+        fps: Most frames per second sent to each viewer.
+
+    Raises:
+        TypeError: An argument has the wrong type.
+        ValueError: An argument is out of range, or the name is invalid.
     """
 
     def __init__(self, name: str, size: tuple[int, int] | None = None, quality: int = 50, fps: float = 30) -> None:
@@ -322,7 +322,7 @@ class Stream:
         self._fps = _check_fps(fps)
         self._params = 0  # bumped whenever size or quality changes, so cached JPEGs are re-encoded
         self._frame: _Image | None = None
-        self._frame_seq = 0  # 0 means "no frame yet": the placeholder is served
+        self._frame_seq = 0  # 0 until the first frame arrives, while the placeholder is served
         self._part: bytes | None = None  # cached multipart part for _part_key
         self._part_key: tuple[int, int] | None = None  # (frame_seq, params)
         self._pending: concurrent.futures.Future[bytes] | None = None
@@ -331,10 +331,9 @@ class Stream:
         self._sent = _RateMeter()
         self._warned_encode_failure = False
 
-    # Configuration --------------------------------------------------------------------------------------------
-
     @property
     def size(self) -> tuple[int, int] | None:
+        """Output `(width, height)`, or None to keep each frame's size. Settable while streaming."""
         return self._size
 
     @size.setter
@@ -346,6 +345,7 @@ class Stream:
 
     @property
     def quality(self) -> int:
+        """JPEG quality from 1 to 100. Settable while streaming."""
         return self._quality
 
     @quality.setter
@@ -357,18 +357,24 @@ class Stream:
 
     @property
     def fps(self) -> float:
+        """Most frames per second sent to each viewer. Settable while streaming."""
         return self._fps
 
     @fps.setter
     def fps(self, value: float) -> None:
         self._fps = _check_fps(value)
 
-    # Producer side ----------------------------------------------------------------------------------------------
-
     def set_frame(self, frame: npt.NDArray[Any]) -> None:
-        """Make `frame` the stream's latest frame. Safe to call from any thread.
+        """Make `frame` the latest frame. Safe to call from any thread.
 
-        The array is used as is, without a copy: do not modify it afterwards.
+        The array is used without a copy, so pass a new array each time instead of changing this one.
+
+        Args:
+            frame: A non-empty `uint8` image of shape HxW, HxWx1, HxWx3 in BGR order, or HxWx4.
+
+        Raises:
+            TypeError: `frame` is not a numpy array.
+            ValueError: `frame` is empty, has another shape, or is not `uint8`.
         """
         frame = _check_frame(frame)
         with self._lock:
@@ -380,48 +386,52 @@ class Stream:
                 fanout.loop.call_soon_threadsafe(fanout.wake)
 
     def latest_frame(self) -> npt.NDArray[np.uint8]:
-        """The latest frame, or the black placeholder if none was set yet."""
+        """Return the latest frame, or a black placeholder at the stream's size before the first one."""
         with self._lock:
             frame, size = self._frame, self._size
         return frame if frame is not None else self._placeholder(size)
 
     def latest_jpeg(self) -> bytes:
-        """The latest frame as JPEG bytes, encoded in the calling thread if it is not cached yet."""
+        """Return the latest frame as JPEG bytes.
+
+        Encodes in the calling thread if the frame has not been encoded yet.
+        """
         with self._lock:
             key = (self._frame_seq, self._params)
             part = self._part if self._part_key == key else None
             frame, size, quality = self._frame, self._size, self._quality
         if part is None:
-            part = self._encode_part(key, frame, size, quality)  # leaves the pool's pending encode alone
+            part = self._encode_part(key, frame, size, quality)
         return part[part.index(b"\r\n\r\n") + 4 : -len(_PART_TRAILER)]
 
     def get_bandwidth(self) -> float:
-        """Bytes per second sent to all viewers of this stream, over the last second."""
+        """Return the bytes per second sent to all viewers of this stream over the last second."""
         return self._sent.rate()
 
-    # Deprecated (2024.2.8 API) ------------------------------------------------------------------------------------
-
     async def get_frame(self) -> npt.NDArray[np.uint8]:
-        """Deprecated: use `latest_frame()`."""
+        """Return the latest frame.
+
+        Deprecated in favor of `latest_frame()`, which needs no event loop.
+        """
         _deprecated("get_frame", "latest_frame")
         return self.latest_frame()
 
     async def get_frame_processed(self) -> npt.NDArray[np.uint8]:
-        """Deprecated: use `latest_jpeg()`. Returns the JPEG bytes as a uint8 array, as 2024.2.8 did."""
+        """Return the latest frame as JPEG bytes in a `uint8` array.
+
+        Deprecated in favor of `latest_jpeg()`.
+        """
         _deprecated("get_frame_processed", "latest_jpeg")
         part = await self._next_part()
         body = part[part.index(b"\r\n\r\n") + 4 : -len(_PART_TRAILER)]
         return np.frombuffer(body, dtype=np.uint8)
 
-    # Server side (used by the handler) ---------------------------------------------------------------------------
-
     async def _next_part(self) -> bytes:
-        """The multipart part to send now: cached if current, otherwise encoded once on the worker pool.
+        """Return the multipart part to send, encoding it on the pool unless it is cached.
 
-        Each loop's fan-out calls this when it sends; calls for the same frame, from any loop, share one encode, so a
-        frame is encoded at most once. With one server, encodes never exceed fps.
+        Concurrent calls for the same frame, from any event loop, share one encode.
         """
-        pool = _encoder_pool()  # created outside the stream lock: starting threads must not stall producers
+        pool = _encoder_pool()  # Created outside the stream lock so that starting threads cannot stall producers.
         with self._lock:
             key = (self._frame_seq, self._params)
             if self._part is not None and self._part_key == key:
@@ -436,8 +446,7 @@ class Stream:
                 frame, size, quality = self._frame, self._size, self._quality
                 future = pool.submit(functools.partial(self._encode, key, frame, size, quality))
                 self._pending, self._pending_key = future, key
-        # shield: cancelling one caller (a viewer leaving, a server stopping) must not cancel the encode that
-        # callers on other loops share
+        # Shielded so that cancelling one caller cannot cancel an encode that callers on other loops share.
         return await asyncio.shield(asyncio.wrap_future(future))
 
     def _encode(self, key: tuple[int, int], frame: _Image | None, size: tuple[int, int] | None, quality: int) -> bytes:
@@ -503,7 +512,7 @@ class Stream:
         self._viewers_changed(viewers)
 
     def _viewers_changed(self, viewers: int) -> None:
-        """Called (outside the stream lock) whenever the number of viewers changes; for subclasses."""
+        """Hook for subclasses, called outside the stream lock whenever the viewer count changes."""
 
     def _viewer_count(self) -> int:
         with self._lock:

@@ -1,7 +1,7 @@
-"""Let mjpeg-streamer read the camera itself: no capture loop, reconnects included.
+"""Let mjpeg-streamer read the camera, with reconnects and no capture loop of your own.
 
-With mode="full-on-demand" the camera is only opened while someone watches and is closed again
-5 seconds after the last viewer leaves.
+With mode="full-on-demand" the camera is open only while someone watches, until 5 seconds after the last viewer
+leaves.
 """
 
 from mjpeg_streamer import ManagedStream, Server

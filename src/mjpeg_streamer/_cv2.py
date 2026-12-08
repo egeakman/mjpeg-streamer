@@ -1,9 +1,9 @@
-"""OpenCV, with a clear message when it is missing: mjpeg-streamer does not install it (see the `opencv` extra)."""
+"""Import OpenCV, with an install hint when it is missing."""
 
 try:
     import cv2
 except ModuleNotFoundError as exc:
-    if exc.name != "cv2":  # cv2 exists but something it needs is missing: keep the original error
+    if exc.name != "cv2":  # cv2 is installed but broken, so its own error is more useful
         raise
     raise ModuleNotFoundError(
         "mjpeg-streamer needs OpenCV (the cv2 module), and this Python environment has none.\n"

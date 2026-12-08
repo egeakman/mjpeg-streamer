@@ -1,3 +1,5 @@
+"""Stream cameras, video files and numpy images to the browser as MJPEG over HTTP."""
+
 from importlib.metadata import version
 
 from .managed import ManagedStream

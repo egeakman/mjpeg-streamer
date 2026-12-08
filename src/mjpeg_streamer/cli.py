@@ -1,4 +1,4 @@
-"""mjpeg-streamer: serve cameras, video files and network streams as MJPEG over HTTP."""
+"""The `mjpeg-streamer` command."""
 
 from __future__ import annotations
 
@@ -66,15 +66,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def parse_source(raw: str | int) -> int | str:
-    """An all-digit source is a camera index; anything else is a path or URL (RULE-031)."""
+    """Return a camera index for an all-digit source, otherwise the source unchanged."""
     if isinstance(raw, int):
         return raw
     return int(raw) if raw.isascii() and raw.isdigit() else raw
 
 
 def stream_name(prefix: str, source: int | str) -> str:
-    """`<prefix>_<source>` with punctuation as "_" (RULE-032). URL credentials, queries and fragments are left out
-    so they never appear in URLs, the index page or the console."""
+    """Return `<prefix>_<source>` with punctuation as `_`, without URL credentials, queries or fragments."""
     shown = safe_source(source)
     name = f"{_UNSAFE.sub('_', prefix)}_{_UNSAFE.sub('_', shown)}".lower()
     if len(name) > _MAX_NAME:  # keep it a valid stream name, still distinct per source
@@ -84,8 +83,10 @@ def stream_name(prefix: str, source: int | str) -> str:
 
 
 def unique_names(prefix: str, sources: Sequence[int | str]) -> dict[str, int | str]:
-    """A stream name per source, in order. Sources that would share a name get "_2", "_3"... (e.g. two camera
-    URLs that differ only in their hidden query)."""
+    """Map a unique stream name to each source, in order.
+
+    Sources that would share a name get `_2`, `_3` and so on.
+    """
     names: dict[str, int | str] = {}
     for source in sources:
         base = name = stream_name(prefix, source)
@@ -151,8 +152,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     for stream in streams:
         server.add_stream(stream)
 
-    # Docker and systemd stop services with SIGTERM: shut down as on Ctrl+C. Without a handler, a process that runs
-    # as PID 1 in a container ignores SIGTERM, and `docker stop` kills it after a timeout.
+    # Shut down on SIGTERM as on Ctrl+C. As PID 1 in a container, a process without a handler ignores SIGTERM.
     on_main_thread = threading.current_thread() is threading.main_thread()  # signal.signal() works only there
     previous_handler = signal.signal(signal.SIGTERM, signal.default_int_handler) if on_main_thread else None
     done = threading.Event()
@@ -182,8 +182,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _stop_all(streams: Sequence[ManagedStream]) -> None:
-    """Stop the streams in parallel: each stop() can wait up to 5 s for a stuck source, and Docker kills a process
-    10 s after SIGTERM."""
+    """Stop the streams in parallel, so one stuck source cannot hold up the others."""
     stoppers = [threading.Thread(target=stream.stop, name=f"mjpeg-stop:{stream.name}") for stream in streams]
     for stopper in stoppers:
         stopper.start()

@@ -1,4 +1,4 @@
-"""mjpeg-streamer does not install OpenCV itself (see the `opencv` extra), so a missing cv2 must explain the fix."""
+"""mjpeg-streamer does not install OpenCV, so a missing cv2 must explain how to install it."""
 
 import os
 import subprocess

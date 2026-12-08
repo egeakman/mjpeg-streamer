@@ -1,11 +1,4 @@
-"""Request checks and response headers for the server. Standard library and aiohttp only.
-
-- Host allowlist: rejects requests whose Host header is not expected. On by default when the server only listens on
-  loopback, which stops a web page from reading a local camera through DNS rebinding.
-- HTTP Basic auth (opt-in): works with browsers, VLC, Home Assistant and OctoPrint, which cannot send other headers
-  from an <img> tag.
-- Security headers for the index page. Streams stay embeddable from other origins, so dashboards keep working.
-"""
+"""Request checks and response headers for the server."""
 
 from __future__ import annotations
 
@@ -32,7 +25,7 @@ STREAM_HEADERS = {
     "Cache-Control": "no-cache, no-store, must-revalidate",
     "Pragma": "no-cache",
     "X-Content-Type-Options": "nosniff",
-    "Cross-Origin-Resource-Policy": "cross-origin",  # embeddable in dashboards on other origins
+    "Cross-Origin-Resource-Policy": "cross-origin",  # lets dashboards on other origins embed the stream
 }
 
 
@@ -77,7 +70,7 @@ def middlewares(*, allowed_hosts: frozenset[str] | None, auth: tuple[bytes, byte
         async def host_allowlist(request: web.Request, handler: Handler) -> web.StreamResponse:
             try:
                 host = (request.url.host or "").lower().strip("[]")
-            except ValueError:  # e.g. a Host port out of range: a bad request, not a server error
+            except ValueError:  # a malformed Host header, such as a port out of range
                 return web.Response(status=400, text="Invalid Host header")
             if host not in allowed_hosts:
                 return web.Response(status=403, text="Unexpected Host header")

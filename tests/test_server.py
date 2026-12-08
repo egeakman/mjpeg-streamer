@@ -1,4 +1,4 @@
-"""Phase 3: server lifecycle, routing, hosts and names. Not contract tests: 2024.2.8 behaves differently."""
+"""Server lifecycle, routing, hosts and names, where 2024.2.8 behaves differently."""
 
 import asyncio
 import http.client
@@ -29,7 +29,7 @@ def get(port: int, path: str, headers: dict[str, str] | None = None) -> http.cli
 
 @pytest.fixture
 def running():
-    """running(*streams, **server_kwargs) starts a Server on a free port and stops it after the test."""
+    """Start a Server for the given streams on a free port, and stop it after the test."""
     servers = []
 
     def _start(*streams: Stream, **kwargs) -> Server:
@@ -115,7 +115,7 @@ def test_library_prints_nothing(running, capsys):
     assert captured.err == ""
 
 
-# Streams while running (issue #27) ---------------------------------------------------------------------------
+# Streams while running ---------------------------------------------------------------------------
 
 
 def test_add_and_remove_streams_while_running(running):
@@ -208,7 +208,7 @@ def test_free_port_helper_still_usable():
         assert server.port == port
 
 
-# Lifecycle races (found by the Phase 3 concurrency review) -------------------------------------------------------
+# Lifecycle races -------------------------------------------------------
 
 
 @pytest.fixture

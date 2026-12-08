@@ -2,13 +2,14 @@
 
     uv run python benchmarks/bench.py [--viewers 1 5 20] [--seconds 10] [--json out.json]
 
-Benchmark the last release instead of the working tree (same interpreter, isolated environment):
+Benchmark the 2024.2.8 release with the same interpreter in an isolated environment:
 
     uv run --isolated --no-project --with mjpeg-streamer==2024.2.8 --with psutil python benchmarks/bench.py
 
-For each viewer count it starts benchmarks/serve.py in its own process (so its CPU is measured alone), waits for a
-warm-up, then N viewer threads read the stream for a fixed time. Every 5th frame is decoded to read the timestamp
-the producer stamped into it. CPU is the server process's CPU time over the window, as a percentage of one core.
+For each viewer count, the script starts benchmarks/serve.py in its own process, so that its CPU is measured
+alone. After a warm-up, N viewer threads read the stream for a fixed time. Every fifth frame is decoded to read
+the timestamp that the producer stamped into it. CPU is the server process's CPU time over the window, as a
+percentage of one core.
 """
 
 import argparse

@@ -1,4 +1,4 @@
-"""Phase 3: viewer caps, write timeouts, Host allowlist, Basic auth, TLS."""
+"""Viewer caps, write timeouts, the Host allowlist, Basic auth and TLS."""
 
 import base64
 import http.client
@@ -42,7 +42,7 @@ def test_total_viewer_cap_returns_503():
     with Server("127.0.0.1", 0, max_viewers=1) as server:
         server.add_stream(streaming("a"))
         server.add_stream(streaming("b"))
-        holding = Viewer(server.port, "/a")  # keep a reference: a collected viewer closes its connection
+        holding = Viewer(server.port, "/a")  # kept referenced, because a collected viewer closes its connection
         holding.next_part()
         assert get(server.port, "/b").status == 503
 

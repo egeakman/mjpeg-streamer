@@ -1,4 +1,4 @@
-"""Smoke test of an installed mjpeg-streamer: import it, serve one frame and read it back over HTTP.
+"""Smoke-test an installed mjpeg-streamer by serving one frame and reading it back over HTTP.
 
 python .github/smoke.py [expected version]
 """

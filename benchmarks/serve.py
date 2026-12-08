@@ -1,10 +1,10 @@
-"""Benchmark server process: one stream fed by a producer thread at a fixed rate.
+"""Run a benchmark server with one stream that a producer thread feeds at a fixed rate.
 
     python benchmarks/serve.py --port 8765 [--fps 30] [--quality 50] [--size 640x480]
 
-Each frame is 1280x720 with the wall-clock time (milliseconds, 32 bits) stamped into its top row as black and white
-blocks, so viewers can measure end-to-end latency. Only the public API shared by every release is used
-(`MjpegServer`, `Stream`, `set_frame`), so the same script benchmarks 2024.2.8 and the working tree.
+Each frame is 1280x720, with the wall-clock time in milliseconds stamped into its top row as 32 black and
+white blocks, so viewers can measure end-to-end latency. The script uses only `MjpegServer`, `Stream` and
+`set_frame`, which every release has, so it benchmarks 2024.2.8 and the working tree alike.
 """
 
 import argparse
@@ -15,7 +15,7 @@ import numpy as np
 
 from mjpeg_streamer import Stream
 
-try:  # the new name; 2024.2.8 only has MjpegServer
+try:
     from mjpeg_streamer import Server
 except ImportError:
     from mjpeg_streamer import MjpegServer as Server
