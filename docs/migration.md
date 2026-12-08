@@ -11,20 +11,20 @@ Removed in the first release on or after **2028-01-01**.
 |---|---|---|
 | `MjpegServer(host, port)` | `Server(host, port)` | Same arguments, plus keyword-only options |
 | `await stream.get_frame()` | `stream.latest_frame()` | Not a coroutine, and works from any thread |
-| `await stream.get_frame_processed()` | `stream.latest_jpeg()` | Returns `bytes` instead of a numpy array |
+| `await stream.get_frame_processed()` | `stream.latest_jpeg()` | Returns `bytes` instead of a [numpy](https://numpy.org/) array |
 
 `from mjpeg_streamer.mjpeg_streamer import ...` still works and is not deprecated. New names exist only in
 `mjpeg_streamer`.
 
 ## OpenCV
 
-`2024.2.8` installed `opencv-python`. This release installs no OpenCV.
+`2024.2.8` installed `opencv-python`. This release installs no [OpenCV](https://opencv.org/).
 
 | How you upgrade | Result | Action |
 |---|---|---|
 | `pip install -U mjpeg-streamer` | `opencv-python` stays | none |
-| uv, or another tool that syncs to a lock file | `opencv-python` is removed | depend on `mjpeg-streamer[opencv]` or your OpenCV package |
-| Fresh install, Docker, CI | no OpenCV | same |
+| [uv](https://docs.astral.sh/uv/), or another tool that syncs to a lock file | `opencv-python` is removed | depend on `mjpeg-streamer[opencv]` or your OpenCV package |
+| Fresh install, [Docker](https://www.docker.com/), CI | no OpenCV | same |
 
 Code that imports `cv2` itself needs OpenCV listed as its own dependency too.
 
@@ -45,6 +45,7 @@ Code that imports `cv2` itself needs OpenCV listed as its own dependency too.
 | `netifaces` | Required | Gone. `0.0.0.0` binds every interface, and index links are relative. |
 | Limits | None | 256 viewers, 64 per stream, a 10 s write timeout, and a Host check on localhost. See [Security](security.md). |
 | Messages | Printed | Logged to the `mjpeg_streamer` logger |
+| License | AGPL-3.0-or-later | Apache-2.0 |
 
 ## Command line
 
@@ -56,4 +57,5 @@ All `2024.2.8` options still work.
 | Lost cameras and streams | Reopened automatically |
 | Local video files | Play at their own frame rate. `--loop` restarts them. |
 | Ctrl+C, SIGTERM | Release every source and exit with status 0 |
+| Sources whose frames are not 8-bit, such as depth cameras | Closed with an error in the log. `2024.2.8` streamed them as an all-white picture. |
 | New options | `--mode`, `--grace`, `--loop`, `--auth`, `--allowed-hosts`, `--tls-cert`, `--tls-key`, `--log-level`, `--version` |

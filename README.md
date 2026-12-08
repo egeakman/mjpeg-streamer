@@ -4,7 +4,7 @@
 [![Tests](https://github.com/egeakman/mjpeg-streamer/actions/workflows/tests.yml/badge.svg)](https://github.com/egeakman/mjpeg-streamer/actions/workflows/tests.yml)
 [![License](https://img.shields.io/pypi/l/mjpeg-streamer)](https://github.com/egeakman/mjpeg-streamer/blob/main/LICENSE)
 
-Stream cameras, video files, network streams and numpy images to the browser as MJPEG over HTTP, from the command
+Stream cameras, video files, network streams and [numpy](https://numpy.org/) images to the browser as MJPEG over HTTP, from the command
 line or from Python.
 
 | Feature | |
@@ -15,6 +15,9 @@ line or from Python.
 | **On-demand capture** | Read a camera only while someone watches, or close it between viewers |
 | **Safe defaults** | Localhost only, viewer limits, optional password and HTTPS |
 
+Streams play in browsers through `<img src="...">`, in [VLC](https://www.videolan.org/vlc/), [Home Assistant](https://www.home-assistant.io/), [OctoPrint](https://octoprint.org/), and anything else that
+reads MJPEG.
+
 ## Quick start
 
 ```bash
@@ -22,19 +25,19 @@ pip install "mjpeg-streamer[opencv]"
 mjpeg-streamer --source 0
 ```
 
-Open <http://localhost:8080/> and pick the stream. If you already have OpenCV, install plain `mjpeg-streamer`.
+Open <http://localhost:8080/> and pick the stream. If you already have [OpenCV](https://opencv.org/), install plain `mjpeg-streamer`.
 The [install page](https://mjpeg-streamer.readthedocs.io/stable/install/) has the details.
 
+From Python:
+
 ```python
-from mjpeg_streamer import Server, Stream
+from mjpeg_streamer import ManagedStream, Server
 
-stream = Stream("my_camera", size=(640, 480), quality=50, fps=30)
-server = Server("localhost", 8080)
-server.add_stream(stream)
-server.start()
+camera = ManagedStream("camera", 0, size=(640, 480))
 
-# from any thread, for every new frame:
-# stream.set_frame(frame)
+with camera, Server("localhost", 8080) as server:
+    server.add_stream(camera)
+    input("Streaming at http://localhost:8080/camera, press Enter to stop\n")
 ```
 
 ## Documentation
@@ -53,4 +56,7 @@ server.start()
 
 ## License
 
-[AGPL-3.0-or-later](https://github.com/egeakman/mjpeg-streamer/blob/main/LICENSE)
+Copyright 2023 Ege Akman
+
+Licensed under [Apache-2.0](https://github.com/egeakman/mjpeg-streamer/blob/main/LICENSE).
+Releases up to `2024.2.8` are under AGPL-3.0-or-later.

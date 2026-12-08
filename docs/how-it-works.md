@@ -18,7 +18,7 @@ flowchart LR
 
 | Part | Behavior |
 |---|---|
-| `Server` | aiohttp on a background thread with its own event loop. `start()` returns once the server listens. `stop()` works from any thread and disconnects every viewer. |
+| `Server` | [aiohttp](https://docs.aiohttp.org/) on a background thread with its own event loop. `start()` returns once the server listens. `stop()` works from any thread and disconnects every viewer. |
 | `Stream.set_frame()` | Returns at once from any thread. The array is used without a copy, so pass a new one each time. |
 | Encoding | Each new frame is resized and encoded once, on up to 4 encoder threads, whatever the number of viewers or servers. |
 | Delivery | A new frame goes out as soon as it arrives, at most `fps` times a second. Without new frames, the latest one is resent every second. |

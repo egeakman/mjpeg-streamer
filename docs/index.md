@@ -1,6 +1,6 @@
 # mjpeg-streamer
 
-Stream cameras, video files, network streams and numpy images to the browser as MJPEG over HTTP, from the command
+Stream cameras, video files, network streams and [numpy](https://numpy.org/) images to the browser as MJPEG over HTTP, from the command
 line or from Python.
 
 | Feature | |
@@ -11,7 +11,7 @@ line or from Python.
 | **On-demand capture** | Read a camera only while someone watches, or close it between viewers |
 | **Safe defaults** | Localhost only, viewer limits, optional password and HTTPS |
 
-Streams play in browsers through `<img src="...">`, in VLC, Home Assistant, OctoPrint, and anything else that
+Streams play in browsers through `<img src="...">`, in [VLC](https://www.videolan.org/vlc/), [Home Assistant](https://www.home-assistant.io/), [OctoPrint](https://octoprint.org/), and anything else that
 reads MJPEG.
 
 ## Quick start
@@ -21,7 +21,8 @@ pip install "mjpeg-streamer[opencv]"
 mjpeg-streamer --source 0
 ```
 
-Open <http://localhost:8080/> and pick the stream.
+Open <http://localhost:8080/> and pick the stream. If you already have [OpenCV](https://opencv.org/), install plain `mjpeg-streamer`.
+The [install page](install.md) has the details.
 
 From Python:
 

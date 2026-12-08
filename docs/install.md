@@ -3,14 +3,14 @@
 | Your setup | Command |
 |---|---|
 | New setup | `pip install "mjpeg-streamer[opencv]"` |
-| OpenCV already installed | `pip install mjpeg-streamer` |
+| [OpenCV](https://opencv.org/) already installed | `pip install mjpeg-streamer` |
 | You also want OpenCV's window functions (e.g. `cv2.imshow`) | `pip install mjpeg-streamer opencv-python` |
 | Command line only | `uv tool install "mjpeg-streamer[opencv]"` or `pipx install "mjpeg-streamer[opencv]"` |
-| uv project | `uv add "mjpeg-streamer[opencv]"` |
+| [uv](https://docs.astral.sh/uv/) project | `uv add "mjpeg-streamer[opencv]"` |
 
 ## OpenCV
 
-mjpeg-streamer needs OpenCV but does not depend on it, because OpenCV's pip packages clash:
+mjpeg-streamer needs OpenCV but does not depend on it, because OpenCV's [pip](https://pip.pypa.io/) packages clash:
 
 | Package | Window functions | Extra modules |
 |---|---|---|

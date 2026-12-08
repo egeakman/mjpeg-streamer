@@ -4,7 +4,7 @@ site_url: https://mjpeg-streamer.readthedocs.io/stable/
 repo_url: https://github.com/egeakman/mjpeg-streamer
 repo_name: egeakman/mjpeg-streamer
 edit_uri: edit/main/docs/
-copyright: Licensed under AGPL-3.0-or-later
+copyright: Licensed under Apache-2.0
 
 theme:
   name: material
