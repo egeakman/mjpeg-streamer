@@ -65,10 +65,30 @@ Removed in the first release on or after 2028-01-01.
 
 ### Performance
 
-640x480 at quality 50 and 30 fps, `benchmarks/bench.py`, both versions back to back on one machine:
+`2024.2.8` and this release, back to back on one machine, streaming at 30 fps:
 
-| Viewers | fps, `2024.2.8` | fps, now | Server CPU, `2024.2.8` | Server CPU, now | Latency p95, `2024.2.8` | Latency p95, now |
-|---|---|---|---|---|---|---|
-| 1 | 26.7 | 30.2 | 14% | 16% | 36 ms | 14 ms |
-| 5 | 26.8 | 30.1 | 51% | 19% | 36 ms | 21 ms |
-| 20 | 28.2 | 30.1 | 73% | 20% | 34 ms | 16 ms |
+| Stream | Viewers | fps, `2024.2.8` | fps, now | Server CPU, `2024.2.8` | Server CPU, now | Latency p95, `2024.2.8` | Latency p95, now |
+|---|---|---|---|---|---|---|---|
+| 640x480, quality 50 | 1 | 26.9 | 30.1 | 14% | 15% | 35 ms | 9 ms |
+| 640x480, quality 50 | 5 | 27.2 | 30.1 | 42% | 16% | 35 ms | 11 ms |
+| 640x480, quality 50 | 20 | 28.3 | 30.1 | 70% | 19% | 34 ms | 13 ms |
+| 1280x720, quality 80 | 20 | 27.8 | 30.0 | 75% | 20% | 35 ms | 21 ms |
+| 1920x1080, quality 95 | 20 | 11.5 | 30.0 | 154% | 32% | 40 ms | 26 ms |
+
+`ManagedStream` is new, so its modes have no `2024.2.8` numbers:
+
+| Mode | Server CPU, no viewers | First frame | Server CPU, 5 viewers |
+|---|---|---|---|
+| `always` | 8.1% | 6 ms | 16% |
+| `fast-on-demand` | 0.0% | 7 ms | 16% |
+| `full-on-demand` | 0.0% | 10 ms | 16% |
+
+| Setup | |
+|---|---|
+| Machine | MacBook Air, Apple M4 with 4 performance and 6 efficiency cores, 16 GB, macOS 27.3. On AC power, only a terminal open. |
+| Software | Python 3.15.2, OpenCV 5.1.0, aiohttp 3.14.5 and numpy 2.5.5 for both versions |
+| [`benchmarks/bench.py`](https://github.com/egeakman/mjpeg-streamer/blob/main/benchmarks/bench.py) | A producer thread sets 1280x720 frames 30 times a second, resized to the stream's size. Viewer threads read over `127.0.0.1` from the server in its own process: 2 s warm-up, then 10 s measured. |
+| [`benchmarks/ondemand.py`](https://github.com/egeakman/mjpeg-streamer/blob/main/benchmarks/ondemand.py) | A `ManagedStream` reads a looping 30 fps 640x480 video file at quality 50. The server runs in its own process. |
+| Server CPU | CPU time of the server process, frame producer included, as a share of one core |
+| Latency | From `set_frame()` to the viewer having decoded the frame, sampled on every 5th frame |
+| First frame | From a viewer connecting to its first frame from the source. `full-on-demand` opens the file at that moment. |
