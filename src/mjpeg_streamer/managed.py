@@ -8,7 +8,7 @@ import re
 import threading
 import time
 from typing import TypeVar
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from ._cv2 import cv2
 from .stream import Stream
@@ -22,7 +22,7 @@ _M = TypeVar("_M", bound="ManagedStream")
 MODES = ("always", "fast-on-demand", "full-on-demand")
 _RETRY_MIN, _RETRY_MAX = 0.5, 10.0
 _USERINFO = re.compile(r"://[^/\s]*@")  # up to the last "@", so a password containing "@" is removed whole
-_SECRET_PROPERTY = re.compile(r"(?i)\b(user-?pw|user-?id|passw(?:or)?d|pwd|token|key)=\S+")
+_SECRET_PROPERTY = re.compile(r"""(?i)\b(user-?pw|user-?id|passw(?:or)?d|pwd|token|key)=("[^"]*"|'[^']*'|\S+)""")
 _URL_QUERY = re.compile(r"(://[^\s\"'?#]*)[?#][^\s\"']*")
 
 
@@ -45,7 +45,7 @@ def safe_source(source: int | str) -> str:
         port = f":{parts.port}" if parts.port else ""
     except ValueError:
         port = ""
-    path = "" if "=" in parts.path else parts.path
+    path = "" if "=" in unquote(parts.path) else parts.path
     return f"{parts.scheme}://{parts.hostname or ''}{port}{path}"
 
 
